@@ -1,0 +1,68 @@
+[
+  {
+    "id": "respire_6-6_majeur",
+    "rythme": "6-6",
+    "inspiration_s": 6,
+    "expiration_s": 6,
+    "ambiance": "majeur",
+    "duree_s": 300,
+    "cycles": 25,
+    "audio": "respire_6-6_majeur.mp3",
+    "midi": "respire_6-6_majeur.mid"
+  },
+  {
+    "id": "respire_6-6_mineur",
+    "rythme": "6-6",
+    "inspiration_s": 6,
+    "expiration_s": 6,
+    "ambiance": "mineur",
+    "duree_s": 300,
+    "cycles": 25,
+    "audio": "respire_6-6_mineur.mp3",
+    "midi": "respire_6-6_mineur.mid"
+  },
+  {
+    "id": "respire_5-5_majeur",
+    "rythme": "5-5",
+    "inspiration_s": 5,
+    "expiration_s": 5,
+    "ambiance": "majeur",
+    "duree_s": 300,
+    "cycles": 30,
+    "audio": "respire_5-5_majeur.mp3",
+    "midi": "respire_5-5_majeur.mid"
+  },
+  {
+    "id": "respire_5-5_mineur",
+    "rythme": "5-5",
+    "inspiration_s": 5,
+    "expiration_s": 5,
+    "ambiance": "mineur",
+    "duree_s": 300,
+    "cycles": 30,
+    "audio": "respire_5-5_mineur.mp3",
+    "midi": "respire_5-5_mineur.mid"
+  },
+  {
+    "id": "respire_4-6_majeur",
+    "rythme": "4-6",
+    "inspiration_s": 4,
+    "expiration_s": 6,
+    "ambiance": "majeur",
+    "duree_s": 300,
+    "cycles": 30,
+    "audio": "respire_4-6_majeur.mp3",
+    "midi": "respire_4-6_majeur.mid"
+  },
+  {
+    "id": "respire_4-6_mineur",
+    "rythme": "4-6",
+    "inspiration_s": 4,
+    "expiration_s": 6,
+    "ambiance": "mineur",
+    "duree_s": 300,
+    "cycles": 30,
+    "audio": "respire_4-6_mineur.mp3",
+    "midi": "respire_4-6_mineur.mid"
+  }
+]
