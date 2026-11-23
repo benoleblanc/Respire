@@ -19,6 +19,11 @@ Pour l'essayer en local : `python3 -m http.server`, puis ouvrir `http://localhos
 
 ## La musique
 
+**Règle de composition : les temps forts sont le début de l'inspiration et le début de l'expiration.**
+Un accord franc est frappé à chacun de ces deux instants (plus haut et plus clair pour inspirer, plus grave pour expirer),
+il résonne pendant sa phase puis s'éteint juste avant le suivant. Tout le reste (arpèges, mélodie, nappe) est nettement plus doux.
+`outils/verifier_temps_forts.py` mesure cela sur les fichiers produits (en simulant l'enchaînement fait par l'app).
+
 | Nom | Instrument | Idée |
 |---|---|---|
 | Ruisseau | Piano | Des arpèges qui montent puis redescendent, comme l'eau qui coule. |

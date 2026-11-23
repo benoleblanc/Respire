@@ -143,9 +143,34 @@ SYNTH = dict(piano=lambda r, m, v, l, rel: piano(r, m, v, l),
 
 
 # ---------------------------------------------------------------- écriture musicale
+# Règle de base : les TEMPS FORTS sont le début de l'inspiration et le début de l'expiration.
+# Un accord franc y est frappé (plus haut et plus clair à l'inspiration, plus grave à l'expiration),
+# il résonne pendant sa phase puis s'éteint juste avant le temps fort suivant. Tout le reste
+# (arpèges, mélodie, nappe) reste nettement plus doux que ces accords.
+V_INSP = 0.70   # force de l'accord au début de l'inspiration
+V_EXP = 0.78    # début de l'expiration : plus grave, donc frappé plus fort pour s'entendre aussi bien
+
+
 def notes_arpege(d):
     r, iv = d['racine'], d['iv']
     return [r, r + 7, r + 12, r + 12 + iv[1], r + 12 + iv[2], r + 24]
+
+
+def temps_forts(ev, d, insp, exp, final, instr, v_insp, v_exp, leger=False):
+    r, iv = d['racine'], d['iv']
+    if leger:   # accords plus clairsemés (nappes, cloches)
+        haut = [r + 12, r + 12 + iv[2], r + 24]
+        bas = [r, r + 12]
+    else:
+        haut = [r, r + 12, r + 12 + iv[1], r + 12 + iv[2], r + 24]
+        grave = r - 12 if r - 12 >= 32 else r
+        bas = sorted({grave, r, r + iv[1], r + iv[2]})
+    etale = 0.035 if instr == 'guitar' else 0.0   # guitare : accord légèrement gratté
+    for k, m in enumerate(haut):
+        ev.append(dict(i=instr, m=m, t=k * etale, len=insp + 0.5 - k * etale, v=v_insp, pan=0.0))
+    for k, m in enumerate(bas):
+        longueur = 9.0 if final else exp + 0.5
+        ev.append(dict(i=instr, m=m, t=insp + k * etale, len=longueur - k * etale, v=v_exp, pan=0.0))
 
 
 def construire(style, d, gamme_pcs, insp, exp, final):
@@ -153,56 +178,48 @@ def construire(style, d, gamme_pcs, insp, exp, final):
     r, iv = d['racine'], d['iv']
     ev = []
     pad_notes = [r + 12, r + 12 + iv[2], r + 24 + iv[1]]
-    pad = dict(kind='pad', notes=pad_notes, gain=0.014, floor=0.08)
+    pad = dict(kind='pad', notes=pad_notes, gain=0.012, floor=0.08)
 
     if style in ('ruisseau', 'veillee'):
-        arp = notes_arpege(d)
         instr = 'piano' if style == 'ruisseau' else 'guitar'
-        vmul = 1.0 if style == 'ruisseau' else 0.95
-        for k in range(6):
-            ev.append(dict(i=instr, m=arp[k], t=k * insp / 6.0, len=6.0, v=(0.38 + 0.07 * k) * vmul, pan=-0.4 + 0.15 * k))
-        for j in range(5):
-            k = 4 - j
-            last = final and j == 4
-            ev.append(dict(i=instr, m=arp[k], t=insp + j * exp / 6.0, len=9.0 if last else 6.0,
-                           v=(0.52 - 0.07 * j) * vmul, pan=-0.4 + 0.15 * k))
-        pad['gain'] = 0.012 if style == 'ruisseau' else 0.010
+        temps_forts(ev, d, insp, exp, final, instr, V_INSP, V_EXP)
+        arp = notes_arpege(d)
+        # montée douce : 5 notes qui suivent l'accord, de plus en plus hautes
+        for k in range(1, 6):
+            ev.append(dict(i=instr, m=arp[k], t=k * insp / 6.0, len=3.5, v=0.22 + 0.02 * k, pan=-0.4 + 0.15 * k))
+        # descente douce : 5 notes qui suivent l'accord, de plus en plus basses
+        for j in range(1, 6):
+            ev.append(dict(i=instr, m=arp[5 - j], t=insp + j * exp / 6.0, len=3.5, v=0.30 - 0.03 * j, pan=0.4 - 0.15 * j))
+        pad['gain'] = 0.010 if style == 'ruisseau' else 0.008
 
     elif style == 'sentier':
+        temps_forts(ev, d, insp, exp, final, 'piano', V_INSP, V_EXP)
         gamme = [m for m in range(36, 90) if m % 12 in gamme_pcs]
         i0 = gamme.index(d['depart'])
         seq = [gamme[i0 + k] for k in range(4)]
-        for m in [r, r + 12, r + 12 + iv[1], r + 12 + iv[2], r + 24]:
-            ev.append(dict(i='piano', m=m, t=0.0, len=7.0, v=0.46, pan=0.0))
-        grave = r - 12 if r - 12 >= 32 else r
-        for m in sorted({grave, r, r + iv[1], r + iv[2]}):
-            ev.append(dict(i='piano', m=m, t=float(insp), len=9.0 if final else 7.0, v=0.34, pan=0.0))
-        for k, m in enumerate(seq):
-            ev.append(dict(i='piano', m=m, t=k * insp / 4.0, len=6.0, v=0.30 + 0.13 * k, pan=-0.2 + 0.1 * k))
-        for k, m in enumerate(reversed(seq)):
-            last = final and k == 3
-            ev.append(dict(i='piano', m=m, t=insp + k * exp / 4.0, len=9.0 if last else 6.0, v=0.58 - 0.11 * k, pan=0.2 - 0.1 * k))
-        pad['gain'] = 0.016; pad['floor'] = 0.05
+        for k in range(1, 4):      # mélodie qui monte, par degrés
+            ev.append(dict(i='piano', m=seq[k], t=k * insp / 4.0, len=3.5, v=0.26 + 0.02 * k, pan=-0.2 + 0.1 * k))
+        for k in range(1, 4):      # mélodie qui redescend, par degrés
+            ev.append(dict(i='piano', m=seq[3 - k], t=insp + k * exp / 4.0, len=3.5, v=0.30 - 0.03 * k, pan=0.2 - 0.1 * k))
+        pad['gain'] = 0.012
 
     elif style == 'eclosion':
+        temps_forts(ev, d, insp, exp, final, 'piano', 0.62, 0.82)
         voix = [r, r + 12, r + 12 + iv[1], r + 12 + iv[2], r + 24]
         for k, m in enumerate(voix):
             entree = k * insp / 5.0
             sortie = insp + (4 - k) * exp / 5.0
-            rel = 3.5 if (final and k == 0) else 1.4
-            ev.append(dict(i='tone', m=m, t=entree, len=(sortie - entree) + rel, rel=rel, v=0.34 + 0.02 * k, pan=-0.25 + 0.12 * k))
-        pad['gain'] = 0.010; pad['floor'] = 0.05
+            rel = 3.0 if (final and k == 0) else 1.2
+            ev.append(dict(i='tone', m=m, t=entree, len=(sortie - entree) + rel, rel=rel, v=0.22 + 0.015 * k, pan=-0.25 + 0.12 * k))
+        pad['gain'] = 0.008; pad['floor'] = 0.05
 
     elif style == 'brume':
-        pad = dict(kind='glide', notes=pad_notes + [r + 24], gain=0.020, floor=0.10, shift=2.0)
-        ev.append(dict(i='piano', m=r, t=0.0, len=7.0, v=0.28, pan=0.0))
-        ev.append(dict(i='piano', m=r + 12, t=float(insp), len=7.0, v=0.20, pan=0.0))
+        temps_forts(ev, d, insp, exp, final, 'piano', 0.62, 0.86, leger=True)
+        pad = dict(kind='glide', notes=pad_notes + [r + 24], gain=0.018, floor=0.10, shift=2.0)
 
     elif style == 'souffle':
-        pad = dict(kind='pad', notes=pad_notes + [r + 24 + iv[2]], gain=0.026, floor=0.03)
-        ev.append(dict(i='piano', m=r, t=0.0, len=7.0, v=0.22, pan=0.0))
-        ev.append(dict(i='piano', m=r + 24, t=0.0, len=7.0, v=0.30, pan=0.15))
-        ev.append(dict(i='piano', m=r + 12 + iv[1], t=float(insp), len=7.0, v=0.24, pan=-0.15))
+        temps_forts(ev, d, insp, exp, final, 'piano', 0.62, 0.86, leger=True)
+        pad = dict(kind='pad', notes=pad_notes + [r + 24 + iv[2]], gain=0.022, floor=0.03)
     return ev, pad
 
 
