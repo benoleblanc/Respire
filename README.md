@@ -6,57 +6,56 @@ Application de **cohérence cardiaque** (respiration rythmée) accompagnée de m
 
 Une application web (HTML, CSS, JavaScript, sans dépendance) à la racine du dépôt :
 
-- `index.html`, `style.css`, `app.js` : l'accueil (rythme, ambiance, image), la séance plein écran et l'écran de fin.
-- Trois images au choix selon l'humeur du jour : **colline**, **lac**, **soleil**.
-- Séance de 5 minutes, avec pause, arrêt et temps restant. L'écran reste allumé pendant la séance quand le navigateur le permet.
+- `index.html`, `style.css`, `app.js`, `catalogue.js` : l'accueil, la séance plein écran et l'écran de fin.
+- **Rythme** : 6-6, 5-5 ou 4-6 (inspiration-expiration, en secondes).
+- **Ambiance** : majeur ou mineur.
+- **Musique** : six pièces au choix (voir plus bas).
+- **Durée** : 3, 5 ou 10 minutes.
+- **Image** : colline, lac ou soleil, selon l'humeur du jour.
+- Pause, arrêt, temps restant. L'écran reste allumé pendant la séance quand le navigateur le permet.
 - Les derniers choix de l'utilisateur sont mémorisés sur son appareil.
 
 Pour l'essayer en local : `python3 -m http.server`, puis ouvrir `http://localhost:8000`.
 
-**Synchronisation musique et image :** l'image n'a pas sa propre horloge, elle lit la position de la
-musique (`audio.currentTime`) environ 60 fois par seconde et en déduit la phase
+## La musique
+
+| Nom | Instrument | Idée |
+|---|---|---|
+| Ruisseau | Piano | Des arpèges qui montent puis redescendent, comme l'eau qui coule. |
+| Veillée | Guitare | Des arpèges de guitare acoustique, chaleureux, comme près du feu. |
+| Sentier | Piano | Des accords posés au début de chaque souffle et une mélodie lente, pas à pas. |
+| Éclosion | Nappe douce | Les notes d'un accord s'ajoutent une à une à l'inspiration, puis se retirent à l'expiration. |
+| Brume | Nappe douce | Une nappe qui glisse doucement vers le haut, puis vers le bas. |
+| Souffle | Nappe et cloches | Presque rien : une nappe qui respire et quelques notes éparses. |
+
+Chaque pièce existe pour les 3 rythmes et les 2 ambiances (do majeur : do, sol, la mineur, fa ;
+do mineur : do mineur, la bémol, mi bémol, si bémol), soit 36 fichiers dans `musique/`
+(nommés `style_rythme_ambiance.mp3`). Le dossier `midi/` contient une version MIDI de 5 minutes
+de chaque pièce, pour modifier le son dans un logiciel comme BandLab ou MuseScore.
+
+### Comment les durées au choix fonctionnent
+
+Chaque fichier MP3 est une « planche » de 5 petits morceaux d'un cycle : les 4 accords de la
+progression et la fin (retour à la tonique). L'app les enchaîne avec Web Audio, chacun démarrant
+exactement un cycle après le précédent, et ajoute un fondu d'entrée et un fondu de fermeture de 16 s.
+Chaque morceau contient sa résonance : en les superposant, on obtient le même son que si toute
+la pièce avait été rendue d'un seul bloc. On peut donc durer 3, 5, 10 minutes (ou plus) sans fichiers plus lourds.
+
+### Synchronisation musique et image
+
+L'image n'a pas sa propre horloge : elle lit l'horloge audio (`AudioContext.currentTime`, moins la
+latence de sortie quand le navigateur la connaît) environ 60 fois par seconde, et en déduit la phase
 (`temps modulo durée du cycle`, inspiration si le reste est inférieur à la durée d'inspiration).
-Elle ne peut donc pas dériver par rapport à la musique, qui est composée avec les accords
-exactement au début de chaque inspiration et de chaque expiration.
+Elle ne peut donc pas dériver par rapport à la musique. L'accord ou la note qui marque le début de
+chaque inspiration et de chaque expiration tombe exactement sur ces instants.
 
-L'utilisateur choisit un **rythme de respiration** et une **ambiance** ; l'app joue la pièce
-musicale préparée qui correspond, pendant que l'animation guide l'inspiration et l'expiration.
-
-## Les pièces musicales (5 minutes chacune)
-
-| Rythme (inspiration-expiration) | Cycle | Majeur | Mineur |
-|---|---|---|---|
-| 6-6 | 12 s (25 cycles) | `respire_6-6_majeur` | `respire_6-6_mineur` |
-| 5-5 | 10 s (30 cycles) | `respire_5-5_majeur` | `respire_5-5_mineur` |
-| 4-6 | 10 s (30 cycles) | `respire_4-6_majeur` | `respire_4-6_mineur` |
-
-Chaque pièce existe en **MP3** (pour l'app) et en **MIDI** (pour modifier le son dans un logiciel
-comme BandLab ou MuseScore). Le fichier `musique/pieces.json` décrit toutes les pièces
-(rythme, durée, nombre de cycles, noms de fichiers) pour que l'app les charge automatiquement.
-
-### Comment la musique guide la respiration
-
-- **Début de l'inspiration** : accord plaqué, clair et plus haut.
-- **Pendant l'inspiration** : 4 notes de piano qui montent par degrés, de plus en plus fortes.
-- **Début de l'expiration** : accord plaqué, plus grave et plus doux.
-- **Pendant l'expiration** : les 4 mêmes notes qui redescendent, de plus en plus douces.
-- Une nappe très subtile gonfle et se retire avec la respiration.
-- Fondu de fermeture sur les 16 dernières secondes.
-
-Tonalités : **do majeur** (do, sol, la mineur, fa) et **do mineur** (do mineur, la bémol, mi bémol, si bémol).
-
-Le début de chaque cycle tombe exactement sur un multiple de la durée du cycle
-(0 s, 12 s, 24 s... pour le 6-6), ce qui permet à l'app de synchroniser l'animation
-avec la musique en partant du début du fichier audio.
-
-## Régénérer les pièces
+## Régénérer la musique
 
 ```bash
 pip install numpy scipy midiutil
 # ffmpeg doit être installé (pour la conversion en MP3)
-python3 outils/generer_pieces.py musique          # MP3 + MIDI + pieces.json
-python3 outils/generer_pieces.py musique --wav    # garde aussi les WAV (≈ 50 Mo chacun)
+python3 outils/generer_musique.py .       # écrit musique/, midi/ et catalogue.js (environ 2 minutes)
 ```
 
-Les sons sont synthétisés par code (piano et nappe), donc doux et réguliers, mais moins
-« vrais » qu'un enregistrement. Les fichiers MIDI permettent de les refaire avec de meilleurs instruments.
+Les sons sont synthétisés par code, donc doux et réguliers, mais moins « vrais » qu'un
+enregistrement. Les fichiers MIDI permettent de les refaire avec de meilleurs instruments.

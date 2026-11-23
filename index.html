@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1620">
 <title>Respire</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,7 +13,7 @@
 <main id="accueil" class="screen">
   <header>
     <h1>Respire</h1>
-    <p class="sub">Une respiration guidée par la musique. Choisis ton rythme, ton ambiance et ton image du jour.</p>
+    <p class="sub">Une respiration guidée par la musique. Choisis ton rythme, ta musique, ta durée et ton image du jour.</p>
   </header>
 
   <section aria-labelledby="h-rythme">
@@ -25,12 +26,25 @@
     <div class="opts cols-2" id="opt-ambiance" role="group" aria-labelledby="h-ambiance"></div>
   </section>
 
+  <section aria-labelledby="h-style">
+    <h2 id="h-style">Musique</h2>
+    <div class="opts list" id="opt-style" role="group" aria-labelledby="h-style"></div>
+  </section>
+
+  <section aria-labelledby="h-duree">
+    <h2 id="h-duree">Durée</h2>
+    <div class="opts cols-3" id="opt-duree" role="group" aria-labelledby="h-duree"></div>
+  </section>
+
   <section aria-labelledby="h-vue">
     <h2 id="h-vue">Image</h2>
     <div class="opts cols-3" id="opt-vue" role="group" aria-labelledby="h-vue"></div>
   </section>
 
-  <button id="go" class="primary" type="button">Commencer (5 min)</button>
+  <div class="go-zone">
+    <p class="statut" id="statut" role="status"></p>
+    <button id="go" class="primary" type="button">Commencer (5 min)</button>
+  </div>
 </main>
 
 <section id="seance" class="session" hidden>
@@ -55,7 +69,7 @@
   <button id="home" type="button">Retour à l'accueil</button>
 </main>
 
-<audio id="a" preload="auto"></audio>
+<script src="catalogue.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

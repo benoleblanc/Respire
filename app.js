@@ -1,31 +1,35 @@
 (function () {
   'use strict';
 
-  /* ---------- Données ---------- */
-  var RYTHMES = [
-    { id: '6-6', insp: 6, exp: 6, desc: 'Inspire 6 s, expire 6 s' },
-    { id: '5-5', insp: 5, exp: 5, desc: 'Inspire 5 s, expire 5 s' },
-    { id: '4-6', insp: 4, exp: 6, desc: 'Inspire 4 s, expire 6 s' }
-  ];
+  /* ---------- Données (le catalogue vient de catalogue.js, généré avec la musique) ---------- */
+  var CAT = window.CATALOGUE;
+  var RYTHMES = CAT.rythmes.map(function (r) {
+    return { id: r.id, insp: r.insp, exp: r.exp, desc: 'Inspire ' + r.insp + ' s, expire ' + r.exp + ' s' };
+  });
   var AMBIANCES = [
     { id: 'majeur', titre: 'Majeur', desc: 'Lumineux, ouvert' },
     { id: 'mineur', titre: 'Mineur', desc: 'Doux, plus intime' }
   ];
+  var STYLES = CAT.styles;
+  var DUREES = CAT.durees.map(function (d) { return { id: d, titre: d + ' min' }; });
   var VUES = [
     { id: 'colline', titre: 'Colline' },
     { id: 'lac', titre: 'Lac' },
     { id: 'soleil', titre: 'Soleil' }
   ];
-  var DUREE = 300; // secondes (5 minutes)
 
-  var etat = { rythme: '6-6', ambiance: 'majeur', vue: 'colline' };
+  var etat = { rythme: '6-6', ambiance: 'majeur', style: 'sentier', duree: 5, vue: 'colline' };
+  var LISTES = { rythme: RYTHMES, ambiance: AMBIANCES, style: STYLES, duree: DUREES, vue: VUES };
   try {
-    var sauve = JSON.parse(localStorage.getItem('respire') || '{}');
-    ['rythme', 'ambiance', 'vue'].forEach(function (k) { if (sauve[k]) etat[k] = sauve[k]; });
-  } catch (e) { /* stockage indisponible : on garde les valeurs par défaut */ }
-  function sauvegarder() { try { localStorage.setItem('respire', JSON.stringify(etat)); } catch (e) {} }
+    var sauve = JSON.parse(localStorage.getItem('respire2') || '{}');
+    Object.keys(etat).forEach(function (k) {
+      if (sauve[k] != null && LISTES[k].some(function (o) { return o.id === sauve[k]; })) etat[k] = sauve[k];
+    });
+  } catch (e) { /* stockage indisponible : valeurs par défaut */ }
+  function sauvegarder() { try { localStorage.setItem('respire2', JSON.stringify(etat)); } catch (e) {} }
 
   function rythmeCourant() { return RYTHMES.filter(function (r) { return r.id === etat.rythme; })[0] || RYTHMES[0]; }
+  function styleCourant() { return STYLES.filter(function (s) { return s.id === etat.style; })[0] || STYLES[0]; }
 
   /* ---------- Courbe de respiration ---------- */
   // 0 = bas, 1 = haut. Monte pendant l'inspiration, redescend pendant l'expiration.
@@ -45,7 +49,6 @@
     g.addColorStop(0, '#122a3d'); g.addColorStop(1, '#1d3b4a');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     var cx = W * 0.3, ps = W / 15, base = H * 0.80, amp = H * 0.46;
-    var cyc = r.insp + r.exp;
     if (W > H) { ps = H / 15 * 1.2; cx = W * 0.35; }
     function yAt(tt) { return base - niveau(tt, r) * amp; }
     var pts = [];
@@ -68,7 +71,6 @@
     halo.addColorStop(0, 'rgba(242,200,121,.55)'); halo.addColorStop(1, 'rgba(242,200,121,0)');
     ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, y, rd * 4, 0, 7); ctx.fill();
     ctx.fillStyle = '#f2c879'; ctx.beginPath(); ctx.arc(cx, y, rd, 0, 7); ctx.fill();
-    void cyc;
   }
 
   var ETOILES = (function () {
@@ -136,6 +138,8 @@
   var DESSINS = { colline: dessinerColline, lac: dessinerLac, soleil: dessinerSoleil };
 
   /* ---------- Accueil ---------- */
+  var goBtn = document.getElementById('go'), statut = document.getElementById('statut');
+
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
   function construireOptions(conteneur, liste, cle, rendu) {
@@ -148,11 +152,12 @@
     });
   }
   function majSelection() {
-    [['opt-rythme', 'rythme'], ['opt-ambiance', 'ambiance'], ['opt-vue', 'vue']].forEach(function (p) {
+    [['opt-rythme', 'rythme'], ['opt-ambiance', 'ambiance'], ['opt-style', 'style'], ['opt-duree', 'duree'], ['opt-vue', 'vue']].forEach(function (p) {
       document.querySelectorAll('#' + p[0] + ' button').forEach(function (b) {
-        b.setAttribute('aria-pressed', b.dataset.id === etat[p[1]] ? 'true' : 'false');
+        b.setAttribute('aria-pressed', String(b.dataset.id) === String(etat[p[1]]) ? 'true' : 'false');
       });
     });
+    goBtn.textContent = 'Commencer (' + etat.duree + ' min)';
   }
   function vignettes() {
     document.querySelectorAll('#opt-vue canvas').forEach(function (cv) {
@@ -170,6 +175,12 @@
     construireOptions(document.getElementById('opt-ambiance'), AMBIANCES, 'ambiance', function (b, o) {
       b.innerHTML = '<span class="t">' + o.titre + '</span><span class="d">' + o.desc + '</span>';
     });
+    construireOptions(document.getElementById('opt-style'), STYLES, 'style', function (b, o) {
+      b.innerHTML = '<span class="t">' + o.nom + '</span><span class="tag">' + o.instrument + '</span><span class="d">' + o.desc + '</span>';
+    });
+    construireOptions(document.getElementById('opt-duree'), DUREES, 'duree', function (b, o) {
+      b.innerHTML = '<span class="t">' + o.titre + '</span>';
+    });
     construireOptions(document.getElementById('opt-vue'), VUES, 'vue', function (b, o) {
       b.innerHTML = '<canvas data-vue="' + o.id + '"></canvas><span class="t" style="font-size:16px">' + o.titre + '</span>';
     });
@@ -177,9 +188,55 @@
     vignettes();
   }
 
+  /* ---------- Moteur audio ---------- */
+  // Chaque fichier contient 5 morceaux d'un cycle : les 4 accords + la fin. On les enchaîne avec Web Audio,
+  // chacun démarrant exactement un cycle après le précédent. Les résonances se superposent comme dans
+  // une seule longue pièce. La durée de la séance est donc au choix (3, 5 ou 10 minutes).
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ac = null, master = null, noeuds = [], T0 = 0, D = 0, tampon = { url: null, buf: null };
+
+  function decoder(ab) {
+    return new Promise(function (ok, ko) {
+      var p = ac.decodeAudioData(ab, ok, ko);
+      if (p && p.catch) p.catch(ko);
+    });
+  }
+  function charger(url) {
+    if (tampon.url === url) return Promise.resolve(tampon.buf);
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(decoder).then(function (b) { tampon = { url: url, buf: b }; return b; });
+  }
+  function nettoyer() {
+    noeuds.forEach(function (s) { try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
+    noeuds = [];
+    if (master) { try { master.disconnect(); } catch (e) {} master = null; }
+  }
+  function planifier(buf, r) {
+    var cyc = r.insp + r.exp, n = Math.round(D / cyc);
+    var PRE = CAT.pre, TAIL = CAT.tail, GAP = CAT.gap, reg = PRE + cyc + TAIL, stride = reg + GAP;
+    master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
+    T0 = ac.currentTime + 0.4;
+    for (var i = 0; i < n; i++) {
+      var seg = i === n - 1 ? 4 : (i === n - 2 ? 3 : i % 4);
+      var s = ac.createBufferSource(); s.buffer = buf; s.connect(master);
+      var ts = T0 + i * cyc - PRE, off = seg * stride, dur = reg;
+      if (i === 0) { ts = T0; off += PRE; dur -= PRE; }
+      s.start(ts, off, dur); noeuds.push(s);
+    }
+    var FI = 1.5, FO = 16, cin = new Float32Array(64), cout = new Float32Array(64);
+    for (var k = 0; k < 64; k++) {
+      cin[k] = Math.pow(Math.sin(k / 63 * Math.PI / 2), 2);
+      cout[k] = Math.pow(Math.cos(k / 63 * Math.PI / 2), 2);
+    }
+    master.gain.setValueCurveAtTime(cin, T0, FI);
+    master.gain.setValueCurveAtTime(cout, T0 + D - FO, FO);
+  }
+  // Temps écoulé dans la séance, d'après l'horloge audio (moins la latence de sortie quand le navigateur la connaît).
+  function tempsSeance() { return ac.currentTime - T0 - (ac.outputLatency || 0); }
+
   /* ---------- Séance ---------- */
   var accueil = document.getElementById('accueil'), seance = document.getElementById('seance'), fin = document.getElementById('fin');
-  var cv = document.getElementById('c'), ctx = cv.getContext('2d'), audio = document.getElementById('a');
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
   var phaseEl = document.getElementById('phase'), countEl = document.getElementById('count'), remainEl = document.getElementById('remain');
   var pauseBtn = document.getElementById('pause');
   var W = 0, H = 0, dpr = 1, actif = false, verrou = null;
@@ -200,14 +257,15 @@
     if (!actif) return;
     redimensionner();
     var r = rythmeCourant(), cyc = r.insp + r.exp;
-    // L'image lit la position de la musique : aucune horloge séparée, donc aucun décalage possible.
-    var t = audio.currentTime;
+    // L'image lit l'horloge audio : aucune horloge séparée, donc aucun décalage possible.
+    var t = Math.max(0, tempsSeance());
+    if (t >= D) { terminer(); return; }
     ctx.clearRect(0, 0, W, H);
     DESSINS[etat.vue](ctx, W, H, t, r, performance.now() / 1000);
     var p = ((t % cyc) + cyc) % cyc, enInspiration = p < r.insp;
     phaseEl.textContent = enInspiration ? 'Inspire' : 'Expire';
     countEl.textContent = Math.ceil(enInspiration ? r.insp - p : cyc - p);
-    remainEl.textContent = mmss(DUREE - t);
+    remainEl.textContent = mmss(D - t);
     requestAnimationFrame(image);
   }
 
@@ -215,38 +273,52 @@
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { verrou = l; }).catch(function () {}); } catch (e) {}
   }
   function relacherEcran() { try { if (verrou) { verrou.release(); verrou = null; } } catch (e) {} }
-  document.addEventListener('visibilitychange', function () { if (actif && document.visibilityState === 'visible' && !audio.paused) garderEcranAllume(); });
+  document.addEventListener('visibilitychange', function () { if (actif && document.visibilityState === 'visible') garderEcranAllume(); });
 
   function demarrer() {
+    if (!AC) { statut.textContent = "Ce navigateur ne sait pas jouer la musique de l'app."; return; }
+    statut.textContent = 'Chargement de la musique…'; goBtn.disabled = true;
+    // La création et la reprise du contexte audio doivent se faire pendant le geste de l'utilisateur.
+    if (!ac) ac = new AC();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    ac.resume();
     var r = rythmeCourant();
-    audio.src = 'musique/respire_' + r.id + '_' + etat.ambiance + '.mp3';
-    audio.loop = false; audio.currentTime = 0;
-    montrer('seance'); actif = true; pauseBtn.textContent = 'Pause';
-    var pr = audio.play();
-    if (pr && pr.catch) pr.catch(function () { pauseBtn.textContent = 'Lire'; });
-    garderEcranAllume();
-    requestAnimationFrame(image);
+    var url = 'musique/' + etat.style + '_' + r.id + '_' + etat.ambiance + '.mp3';
+    charger(url).then(function (buf) {
+      nettoyer();
+      D = etat.duree * 60;
+      planifier(buf, r);
+      statut.textContent = '';
+      montrer('seance'); actif = true; pauseBtn.textContent = 'Pause';
+      garderEcranAllume();
+      requestAnimationFrame(image);
+    }).catch(function () {
+      statut.textContent = "Impossible de charger la musique. Vérifie ta connexion et réessaie.";
+    }).then(function () { goBtn.disabled = false; });
   }
   function arreter() {
-    actif = false; audio.pause(); relacherEcran(); montrer('accueil');
+    actif = false; nettoyer(); relacherEcran();
+    if (ac && ac.state === 'suspended') ac.resume();
+    montrer('accueil');
+  }
+  function terminer() {
+    actif = false; nettoyer(); relacherEcran();
+    var r = rythmeCourant();
+    document.getElementById('fin-detail').textContent =
+      etat.duree + ' minutes, ' + styleCourant().nom + ', rythme ' + r.id + ', ambiance ' + etat.ambiance + '.';
+    montrer('fin');
   }
 
-  document.getElementById('go').addEventListener('click', demarrer);
+  goBtn.addEventListener('click', demarrer);
   document.getElementById('stop').addEventListener('click', arreter);
   pauseBtn.addEventListener('click', function () {
-    if (audio.paused) { var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {}); pauseBtn.textContent = 'Pause'; garderEcranAllume(); }
-    else { audio.pause(); pauseBtn.textContent = 'Reprendre'; }
-  });
-  audio.addEventListener('ended', function () {
-    actif = false; relacherEcran();
-    var r = rythmeCourant();
-    document.getElementById('fin-detail').textContent = '5 minutes, rythme ' + r.id + ', ambiance ' + etat.ambiance + '.';
-    montrer('fin');
+    if (!ac) return;
+    if (ac.state === 'running') { ac.suspend(); pauseBtn.textContent = 'Reprendre'; }
+    else { ac.resume(); pauseBtn.textContent = 'Pause'; garderEcranAllume(); }
   });
   document.getElementById('again').addEventListener('click', demarrer);
   document.getElementById('home').addEventListener('click', function () { montrer('accueil'); });
   window.addEventListener('resize', function () { if (!accueil.hidden) vignettes(); });
 
   construireAccueil();
-  window.respireTest = { niveau: niveau, etat: etat };
 })();
