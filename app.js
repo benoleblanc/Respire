@@ -1,0 +1,252 @@
+(function () {
+  'use strict';
+
+  /* ---------- Données ---------- */
+  var RYTHMES = [
+    { id: '6-6', insp: 6, exp: 6, desc: 'Inspire 6 s, expire 6 s' },
+    { id: '5-5', insp: 5, exp: 5, desc: 'Inspire 5 s, expire 5 s' },
+    { id: '4-6', insp: 4, exp: 6, desc: 'Inspire 4 s, expire 6 s' }
+  ];
+  var AMBIANCES = [
+    { id: 'majeur', titre: 'Majeur', desc: 'Lumineux, ouvert' },
+    { id: 'mineur', titre: 'Mineur', desc: 'Doux, plus intime' }
+  ];
+  var VUES = [
+    { id: 'colline', titre: 'Colline' },
+    { id: 'lac', titre: 'Lac' },
+    { id: 'soleil', titre: 'Soleil' }
+  ];
+  var DUREE = 300; // secondes (5 minutes)
+
+  var etat = { rythme: '6-6', ambiance: 'majeur', vue: 'colline' };
+  try {
+    var sauve = JSON.parse(localStorage.getItem('respire') || '{}');
+    ['rythme', 'ambiance', 'vue'].forEach(function (k) { if (sauve[k]) etat[k] = sauve[k]; });
+  } catch (e) { /* stockage indisponible : on garde les valeurs par défaut */ }
+  function sauvegarder() { try { localStorage.setItem('respire', JSON.stringify(etat)); } catch (e) {} }
+
+  function rythmeCourant() { return RYTHMES.filter(function (r) { return r.id === etat.rythme; })[0] || RYTHMES[0]; }
+
+  /* ---------- Courbe de respiration ---------- */
+  // 0 = bas, 1 = haut. Monte pendant l'inspiration, redescend pendant l'expiration.
+  function niveau(t, r) {
+    var cyc = r.insp + r.exp, p = ((t % cyc) + cyc) % cyc;
+    return p < r.insp ? 0.5 * (1 - Math.cos(Math.PI * p / r.insp))
+                      : 0.5 * (1 + Math.cos(Math.PI * (p - r.insp) / r.exp));
+  }
+  function lerp(x, y, k) { return x + (y - x) * k; }
+  function mix(c1, c2, k) {
+    return 'rgb(' + Math.round(lerp(c1[0], c2[0], k)) + ',' + Math.round(lerp(c1[1], c2[1], k)) + ',' + Math.round(lerp(c1[2], c2[2], k)) + ')';
+  }
+
+  /* ---------- Les trois images ---------- */
+  function dessinerColline(ctx, W, H, t, r) {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#122a3d'); g.addColorStop(1, '#1d3b4a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    var cx = W * 0.3, ps = W / 15, base = H * 0.80, amp = H * 0.46;
+    var cyc = r.insp + r.exp;
+    if (W > H) { ps = H / 15 * 1.2; cx = W * 0.35; }
+    function yAt(tt) { return base - niveau(tt, r) * amp; }
+    var pts = [];
+    for (var x = -4; x <= W + 4; x += 4) { pts.push([x, yAt(t + (x - cx) / ps)]); }
+    ctx.beginPath(); ctx.moveTo(pts[0][0], H);
+    pts.forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+    ctx.lineTo(pts[pts.length - 1][0], H); ctx.closePath();
+    var f = ctx.createLinearGradient(0, H * 0.3, 0, H);
+    f.addColorStop(0, 'rgba(90,160,150,.38)'); f.addColorStop(1, 'rgba(20,50,60,.15)');
+    ctx.fillStyle = f; ctx.fill();
+    ctx.lineWidth = Math.max(2.5, W * 0.007); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); var d1 = true;
+    pts.forEach(function (p) { if (p[0] <= cx) { if (d1) { ctx.moveTo(p[0], p[1]); d1 = false; } else ctx.lineTo(p[0], p[1]); } });
+    ctx.strokeStyle = 'rgba(180,215,215,.30)'; ctx.stroke();
+    ctx.beginPath(); var d2 = true;
+    pts.forEach(function (p) { if (p[0] >= cx) { if (d2) { ctx.moveTo(p[0], p[1]); d2 = false; } else ctx.lineTo(p[0], p[1]); } });
+    ctx.strokeStyle = 'rgba(200,236,230,.9)'; ctx.stroke();
+    var y = yAt(t), rd = Math.max(8, Math.min(W, H) * 0.022);
+    var halo = ctx.createRadialGradient(cx, y, 2, cx, y, rd * 4);
+    halo.addColorStop(0, 'rgba(242,200,121,.55)'); halo.addColorStop(1, 'rgba(242,200,121,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, y, rd * 4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f2c879'; ctx.beginPath(); ctx.arc(cx, y, rd, 0, 7); ctx.fill();
+    void cyc;
+  }
+
+  var ETOILES = (function () {
+    var s = 7, a = [];
+    for (var i = 0; i < 26; i++) {
+      s = (s * 9301 + 49297) % 233280; var x = s / 233280;
+      s = (s * 9301 + 49297) % 233280; var y = s / 233280;
+      a.push([x, y * 0.4, 0.4 + (i % 3) * 0.3]);
+    }
+    return a;
+  })();
+
+  function dessinerLac(ctx, W, H, t, r, maintenant) {
+    var h = niveau(t, r);
+    var sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0d1d33'); sky.addColorStop(1, '#2a4a62');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    ETOILES.forEach(function (s) { ctx.beginPath(); ctx.arc(s[0] * W, s[1] * H, s[2] * (W > 600 ? 1.6 : 1), 0, 7); ctx.fill(); });
+    ctx.fillStyle = '#17304a'; ctx.beginPath(); ctx.moveTo(0, H * 0.62);
+    [[.12, .50], [.25, .58], [.42, .44], [.60, .57], [.78, .47], [1, .60]].forEach(function (p) { ctx.lineTo(p[0] * W, p[1] * H); });
+    ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+    var top = H * (0.80 - 0.46 * h);
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (var x = 0; x <= W; x += 4) {
+      ctx.lineTo(x, top + Math.sin(x * 0.018 + maintenant * 0.9) * 4 + Math.sin(x * 0.041 - maintenant * 1.3) * 2.2);
+    }
+    ctx.lineTo(W, H); ctx.closePath();
+    var wg = ctx.createLinearGradient(0, top, 0, H);
+    wg.addColorStop(0, 'rgba(120,190,205,.85)'); wg.addColorStop(1, 'rgba(18,60,84,.97)');
+    ctx.fillStyle = wg; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    for (var i = 0; i < 9; i++) {
+      var ry = top + 18 + i * ((H - top - 24) / 9), rx = ((i * 97) % 100) / 100 * W, sh = Math.sin(maintenant * 0.6 + i) * 10;
+      ctx.strokeStyle = 'rgba(220,245,250,' + (0.22 - i * 0.015) + ')';
+      ctx.beginPath(); ctx.moveTo(rx + sh - 22, ry); ctx.lineTo(rx + sh + 22, ry); ctx.stroke();
+    }
+  }
+
+  function dessinerSoleil(ctx, W, H, t, r, maintenant) {
+    var h = niveau(t, r), hor = H * 0.72, R = Math.min(W, H) * 0.13;
+    var top = mix([13, 24, 48], [74, 112, 168], h), mid = mix([34, 40, 74], [226, 150, 128], h), low = mix([42, 48, 84], [250, 196, 120], h);
+    var sky = ctx.createLinearGradient(0, 0, 0, hor);
+    sky.addColorStop(0, top); sky.addColorStop(0.65, mid); sky.addColorStop(1, low);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, hor);
+    var sy = hor + R * 1.1 - h * (hor - H * 0.30 + R * 1.1);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hor); ctx.clip();
+    var gr = R * (2.2 + 2.2 * h);
+    var glow = ctx.createRadialGradient(W / 2, sy, R * 0.6, W / 2, sy, gr * 2);
+    glow.addColorStop(0, 'rgba(255,214,140,' + (0.25 + 0.45 * h) + ')'); glow.addColorStop(1, 'rgba(255,214,140,0)');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, hor);
+    ctx.fillStyle = mix([240, 200, 150], [255, 232, 176], h); ctx.beginPath(); ctx.arc(W / 2, sy, R, 0, 7); ctx.fill();
+    ctx.restore();
+    var wg = ctx.createLinearGradient(0, hor, 0, H);
+    wg.addColorStop(0, mix([30, 44, 70], [96, 110, 140], h)); wg.addColorStop(1, '#0d1a28');
+    ctx.fillStyle = wg; ctx.fillRect(0, hor, W, H - hor);
+    for (var i = 0; i < 12; i++) {
+      var ry = hor + 8 + i * ((H - hor - 12) / 12), wv = R * (0.9 - i * 0.05) * (0.4 + h) * (1 + 0.15 * Math.sin(maintenant * 1.2 + i));
+      ctx.strokeStyle = 'rgba(255,222,160,' + (0.5 * h * (1 - i / 14)) + ')'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(W / 2 - wv, ry); ctx.lineTo(W / 2 + wv, ry); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(8,16,26,.85)'; ctx.fillRect(0, hor - 1, W, 2);
+  }
+
+  var DESSINS = { colline: dessinerColline, lac: dessinerLac, soleil: dessinerSoleil };
+
+  /* ---------- Accueil ---------- */
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+  function construireOptions(conteneur, liste, cle, rendu) {
+    conteneur.innerHTML = '';
+    liste.forEach(function (o) {
+      var b = el('button', 'opt'); b.type = 'button'; b.dataset.id = o.id;
+      rendu(b, o);
+      b.addEventListener('click', function () { etat[cle] = o.id; sauvegarder(); majSelection(); });
+      conteneur.appendChild(b);
+    });
+  }
+  function majSelection() {
+    [['opt-rythme', 'rythme'], ['opt-ambiance', 'ambiance'], ['opt-vue', 'vue']].forEach(function (p) {
+      document.querySelectorAll('#' + p[0] + ' button').forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.id === etat[p[1]] ? 'true' : 'false');
+      });
+    });
+  }
+  function vignettes() {
+    document.querySelectorAll('#opt-vue canvas').forEach(function (cv) {
+      var d = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+      if (!w || !h) return;
+      cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+      var c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
+      DESSINS[cv.dataset.vue](c, w, h, 4.5, RYTHMES[0], 2);
+    });
+  }
+  function construireAccueil() {
+    construireOptions(document.getElementById('opt-rythme'), RYTHMES, 'rythme', function (b, o) {
+      b.innerHTML = '<span class="t">' + o.id + '</span><span class="d">' + o.desc + '</span>';
+    });
+    construireOptions(document.getElementById('opt-ambiance'), AMBIANCES, 'ambiance', function (b, o) {
+      b.innerHTML = '<span class="t">' + o.titre + '</span><span class="d">' + o.desc + '</span>';
+    });
+    construireOptions(document.getElementById('opt-vue'), VUES, 'vue', function (b, o) {
+      b.innerHTML = '<canvas data-vue="' + o.id + '"></canvas><span class="t" style="font-size:16px">' + o.titre + '</span>';
+    });
+    majSelection();
+    vignettes();
+  }
+
+  /* ---------- Séance ---------- */
+  var accueil = document.getElementById('accueil'), seance = document.getElementById('seance'), fin = document.getElementById('fin');
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d'), audio = document.getElementById('a');
+  var phaseEl = document.getElementById('phase'), countEl = document.getElementById('count'), remainEl = document.getElementById('remain');
+  var pauseBtn = document.getElementById('pause');
+  var W = 0, H = 0, dpr = 1, actif = false, verrou = null;
+
+  function montrer(ecran) {
+    accueil.hidden = ecran !== 'accueil'; seance.hidden = ecran !== 'seance'; fin.hidden = ecran !== 'fin';
+    if (ecran === 'accueil') requestAnimationFrame(vignettes);
+  }
+  function redimensionner() {
+    var rc = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.round(rc.width), h = Math.round(rc.height);
+    if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function mmss(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+
+  function image() {
+    if (!actif) return;
+    redimensionner();
+    var r = rythmeCourant(), cyc = r.insp + r.exp;
+    // L'image lit la position de la musique : aucune horloge séparée, donc aucun décalage possible.
+    var t = audio.currentTime;
+    ctx.clearRect(0, 0, W, H);
+    DESSINS[etat.vue](ctx, W, H, t, r, performance.now() / 1000);
+    var p = ((t % cyc) + cyc) % cyc, enInspiration = p < r.insp;
+    phaseEl.textContent = enInspiration ? 'Inspire' : 'Expire';
+    countEl.textContent = Math.ceil(enInspiration ? r.insp - p : cyc - p);
+    remainEl.textContent = mmss(DUREE - t);
+    requestAnimationFrame(image);
+  }
+
+  function garderEcranAllume() {
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { verrou = l; }).catch(function () {}); } catch (e) {}
+  }
+  function relacherEcran() { try { if (verrou) { verrou.release(); verrou = null; } } catch (e) {} }
+  document.addEventListener('visibilitychange', function () { if (actif && document.visibilityState === 'visible' && !audio.paused) garderEcranAllume(); });
+
+  function demarrer() {
+    var r = rythmeCourant();
+    audio.src = 'musique/respire_' + r.id + '_' + etat.ambiance + '.mp3';
+    audio.loop = false; audio.currentTime = 0;
+    montrer('seance'); actif = true; pauseBtn.textContent = 'Pause';
+    var pr = audio.play();
+    if (pr && pr.catch) pr.catch(function () { pauseBtn.textContent = 'Lire'; });
+    garderEcranAllume();
+    requestAnimationFrame(image);
+  }
+  function arreter() {
+    actif = false; audio.pause(); relacherEcran(); montrer('accueil');
+  }
+
+  document.getElementById('go').addEventListener('click', demarrer);
+  document.getElementById('stop').addEventListener('click', arreter);
+  pauseBtn.addEventListener('click', function () {
+    if (audio.paused) { var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {}); pauseBtn.textContent = 'Pause'; garderEcranAllume(); }
+    else { audio.pause(); pauseBtn.textContent = 'Reprendre'; }
+  });
+  audio.addEventListener('ended', function () {
+    actif = false; relacherEcran();
+    var r = rythmeCourant();
+    document.getElementById('fin-detail').textContent = '5 minutes, rythme ' + r.id + ', ambiance ' + etat.ambiance + '.';
+    montrer('fin');
+  });
+  document.getElementById('again').addEventListener('click', demarrer);
+  document.getElementById('home').addEventListener('click', function () { montrer('accueil'); });
+  window.addEventListener('resize', function () { if (!accueil.hidden) vignettes(); });
+
+  construireAccueil();
+  window.respireTest = { niveau: niveau, etat: etat };
+})();

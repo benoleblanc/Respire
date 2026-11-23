@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1620">
+<title>Respire</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="accueil" class="screen">
+  <header>
+    <h1>Respire</h1>
+    <p class="sub">Une respiration guidée par la musique. Choisis ton rythme, ton ambiance et ton image du jour.</p>
+  </header>
+
+  <section aria-labelledby="h-rythme">
+    <h2 id="h-rythme">Rythme</h2>
+    <div class="opts cols-3" id="opt-rythme" role="group" aria-labelledby="h-rythme"></div>
+  </section>
+
+  <section aria-labelledby="h-ambiance">
+    <h2 id="h-ambiance">Ambiance</h2>
+    <div class="opts cols-2" id="opt-ambiance" role="group" aria-labelledby="h-ambiance"></div>
+  </section>
+
+  <section aria-labelledby="h-vue">
+    <h2 id="h-vue">Image</h2>
+    <div class="opts cols-3" id="opt-vue" role="group" aria-labelledby="h-vue"></div>
+  </section>
+
+  <button id="go" class="primary" type="button">Commencer (5 min)</button>
+</main>
+
+<section id="seance" class="session" hidden>
+  <canvas id="c" aria-label="Animation de respiration"></canvas>
+  <div class="hud">
+    <div class="phase" id="phase">Inspire</div>
+    <div class="count" id="count">6</div>
+  </div>
+  <div class="bar">
+    <span class="remain" id="remain">5:00</span>
+    <div class="bar-btns">
+      <button id="pause" type="button">Pause</button>
+      <button id="stop" type="button">Arrêter</button>
+    </div>
+  </div>
+</section>
+
+<main id="fin" class="screen end" hidden>
+  <h1>Séance terminée</h1>
+  <p class="sub" id="fin-detail"></p>
+  <button id="again" class="primary" type="button">Recommencer</button>
+  <button id="home" type="button">Retour à l'accueil</button>
+</main>
+
+<audio id="a" preload="auto"></audio>
+<script src="app.js"></script>
+</body>
+</html>

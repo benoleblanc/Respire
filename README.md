@@ -2,6 +2,23 @@
 
 Application de **cohérence cardiaque** (respiration rythmée) accompagnée de musique.
 
+## L'application
+
+Une application web (HTML, CSS, JavaScript, sans dépendance) à la racine du dépôt :
+
+- `index.html`, `style.css`, `app.js` : l'accueil (rythme, ambiance, image), la séance plein écran et l'écran de fin.
+- Trois images au choix selon l'humeur du jour : **colline**, **lac**, **soleil**.
+- Séance de 5 minutes, avec pause, arrêt et temps restant. L'écran reste allumé pendant la séance quand le navigateur le permet.
+- Les derniers choix de l'utilisateur sont mémorisés sur son appareil.
+
+Pour l'essayer en local : `python3 -m http.server`, puis ouvrir `http://localhost:8000`.
+
+**Synchronisation musique et image :** l'image n'a pas sa propre horloge, elle lit la position de la
+musique (`audio.currentTime`) environ 60 fois par seconde et en déduit la phase
+(`temps modulo durée du cycle`, inspiration si le reste est inférieur à la durée d'inspiration).
+Elle ne peut donc pas dériver par rapport à la musique, qui est composée avec les accords
+exactement au début de chaque inspiration et de chaque expiration.
+
 L'utilisateur choisit un **rythme de respiration** et une **ambiance** ; l'app joue la pièce
 musicale préparée qui correspond, pendant que l'animation guide l'inspiration et l'expiration.
 
