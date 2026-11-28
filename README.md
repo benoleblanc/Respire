@@ -14,7 +14,41 @@ Une application web (HTML, CSS, JavaScript, sans dépendance) à la racine du d�
 - Pause, arrêt, temps restant. L'écran reste allumé pendant la séance quand le navigateur le permet.
 - Les derniers choix de l'utilisateur sont mémorisés sur son appareil.
 
-Pour l'essayer en local : `python3 -m http.server`, puis ouvrir `http://localhost:8000`.
+Pour l'essayer en local : `npm run dev` (ou `python -m http.server 8000`), puis ouvrir `http://localhost:8000`.
+
+## Page « À propos »
+
+`apropos.html` présente l'application, son mode d'emploi, la différence entre 6-6, 5-5 et 4-6, la cohérence cardiaque
+et ses bienfaits **avec les références scientifiques** (9 références, citées dans le texte). Elle est accessible par le lien
+« À propos » à côté du titre de l'accueil.
+
+C'est une vraie page HTML (et non un écran de l'application) pour que les moteurs de recherche puissent l'indexer :
+titre et description propres, un seul `h1`, des titres `h2`/`h3` qui contiennent les mots clés (cohérence cardiaque,
+respiration synchronisée, respiration guidée, 6-6 / 5-5 / 4-6…), un sommaire, et des données structurées (FAQ, JSON-LD).
+Le texte reste volontairement nuancé : les études sur la cohérence cardiaque sont souvent petites et de qualité inégale.
+Si tu modifies une affirmation, vérifie-la dans la source citée.
+
+**Mode test : `noindex`.** Tant que le site est en test, `index.html` et `apropos.html` contiennent
+`<meta name="robots" content="noindex">` (repérable par le commentaire « MODE TEST »). Les moteurs de recherche
+n'indexent donc pas le site. **Avant la publication, retire cette ligne dans les deux fichiers**, sinon le site ne
+sera jamais trouvé sur Google. N'ajoute pas de `robots.txt` qui bloque l'accès au site : un robot qui n'a pas le droit
+de lire la page ne verrait jamais la balise `noindex`.
+
+Une fois l'application hébergée, il restera à ajouter l'adresse du site (balise `canonical`, `og:url`, `sitemap.xml`).
+
+## Application installable et hors-ligne (PWA)
+
+Respire peut s'installer sur l'écran d'accueil d'un téléphone ou d'un ordinateur et fonctionner sans connexion.
+
+- `manifest.webmanifest` : nom, couleurs et icônes de l'application. `icons/` : les icônes, dessinées par `outils/creer_icones.py`.
+- `sw.js` : le service worker. « Réseau d'abord, cache en secours » : en ligne, on prend toujours les derniers fichiers
+  (aucune mise à jour à gérer à la main) ; hors-ligne, on sert la copie gardée. Les fichiers de l'application sont copiés à
+  l'installation ; **chaque musique est copiée la première fois qu'elle est jouée** (environ 1 Mo). Une musique jamais jouée
+  n'est pas disponible sans connexion.
+- Pour que l'installation soit proposée, l'application doit être servie en **HTTPS** (ou depuis `localhost`, pour tester).
+  Un double-clic sur `index.html` (`file://`) ne l'active pas.
+- Installer : Chrome / Edge, icône « Installer » dans la barre d'adresse ; Android, menu ⋮ puis « Installer l'application » ;
+  iPhone / iPad (Safari), bouton Partager puis « Sur l'écran d'accueil ».
 
 ## La musique
 

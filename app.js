@@ -325,4 +325,9 @@
   window.addEventListener('resize', function () { if (!accueil.hidden) vignettes(); });
 
   construireAccueil();
+
+  /* ---------- Application installable et hors-ligne (PWA) ---------- */
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
 })();

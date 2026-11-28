@@ -3,16 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- MODE TEST : empêche les moteurs de recherche d'indexer le site. À RETIRER (ici et dans apropos.html) au moment de la publication. -->
+<meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b1620">
-<title>Respire</title>
-<link rel="icon" href="data:,">
+<title>Respire : cohérence cardiaque guidée par la musique</title>
+<meta name="description" content="Application de cohérence cardiaque : respiration guidée par la musique et une image. Choisis ton rythme (6-6, 5-5, 4-6) et ta durée pour apaiser le stress.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Respire">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <main id="accueil" class="screen">
   <header>
-    <h1>Respire</h1>
+    <div class="titre-ligne">
+      <h1>Respire</h1>
+      <a class="lien-apropos" href="apropos.html">À propos</a>
+    </div>
     <p class="sub">Une respiration guidée par la musique. Choisis ton rythme, ta musique, ta durée et ton image du jour.</p>
   </header>
 
