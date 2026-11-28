@@ -6,10 +6,6 @@
   var RYTHMES = CAT.rythmes.map(function (r) {
     return { id: r.id, insp: r.insp, exp: r.exp, desc: 'Inspire ' + r.insp + ' s, expire ' + r.exp + ' s' };
   });
-  var AMBIANCES = [
-    { id: 'majeur', titre: 'Majeur', desc: 'Lumineux, ouvert' },
-    { id: 'mineur', titre: 'Mineur', desc: 'Doux, plus intime' }
-  ];
   var STYLES = CAT.styles;
   var DUREES = CAT.durees.map(function (d) { return { id: d, titre: d + ' min' }; });
   var VUES = [
@@ -18,8 +14,8 @@
     { id: 'soleil', titre: 'Soleil' }
   ];
 
-  var etat = { rythme: '6-6', ambiance: 'majeur', style: 'sentier', duree: 5, vue: 'colline' };
-  var LISTES = { rythme: RYTHMES, ambiance: AMBIANCES, style: STYLES, duree: DUREES, vue: VUES };
+  var etat = { rythme: '6-6', style: 'sentier', duree: 5, vue: 'colline' };
+  var LISTES = { rythme: RYTHMES, style: STYLES, duree: DUREES, vue: VUES };
   try {
     var sauve = JSON.parse(localStorage.getItem('respire2') || '{}');
     Object.keys(etat).forEach(function (k) {
@@ -152,11 +148,13 @@
     });
   }
   function majSelection() {
-    [['opt-rythme', 'rythme'], ['opt-ambiance', 'ambiance'], ['opt-style', 'style'], ['opt-duree', 'duree'], ['opt-vue', 'vue']].forEach(function (p) {
+    [['opt-rythme', 'rythme'], ['opt-style', 'style'], ['opt-duree', 'duree'], ['opt-vue', 'vue']].forEach(function (p) {
       document.querySelectorAll('#' + p[0] + ' button').forEach(function (b) {
         b.setAttribute('aria-pressed', String(b.dataset.id) === String(etat[p[1]]) ? 'true' : 'false');
       });
     });
+    document.getElementById('d-rythme').textContent = rythmeCourant().desc.toLowerCase();
+    document.getElementById('desc-style').textContent = styleCourant().instrument + ' · ' + styleCourant().desc;
     goBtn.textContent = 'Commencer (' + etat.duree + ' min)';
   }
   function vignettes() {
@@ -170,13 +168,10 @@
   }
   function construireAccueil() {
     construireOptions(document.getElementById('opt-rythme'), RYTHMES, 'rythme', function (b, o) {
-      b.innerHTML = '<span class="t">' + o.id + '</span><span class="d">' + o.desc + '</span>';
-    });
-    construireOptions(document.getElementById('opt-ambiance'), AMBIANCES, 'ambiance', function (b, o) {
-      b.innerHTML = '<span class="t">' + o.titre + '</span><span class="d">' + o.desc + '</span>';
+      b.innerHTML = '<span class="t">' + o.id + '</span>';
     });
     construireOptions(document.getElementById('opt-style'), STYLES, 'style', function (b, o) {
-      b.innerHTML = '<span class="t">' + o.nom + '</span><span class="tag">' + o.instrument + '</span><span class="d">' + o.desc + '</span>';
+      b.innerHTML = '<span class="t">' + o.nom + '</span>';
     });
     construireOptions(document.getElementById('opt-duree'), DUREES, 'duree', function (b, o) {
       b.innerHTML = '<span class="t">' + o.titre + '</span>';
@@ -194,6 +189,7 @@
   // une seule longue pièce. La durée de la séance est donc au choix (3, 5 ou 10 minutes).
   var AC = window.AudioContext || window.webkitAudioContext;
   var ac = null, master = null, noeuds = [], T0 = 0, D = 0, tampon = { url: null, buf: null };
+  var PREPARATION = 3;   // secondes de préparation avant la première inspiration (compte à rebours à l'écran)
 
   function decoder(ab) {
     return new Promise(function (ok, ko) {
@@ -214,8 +210,10 @@
   function planifier(buf, r) {
     var cyc = r.insp + r.exp, n = Math.round(D / cyc);
     var PRE = CAT.pre, TAIL = CAT.tail, GAP = CAT.gap, reg = PRE + cyc + TAIL, stride = reg + GAP;
-    master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
-    T0 = ac.currentTime + 0.4;
+    // Fondu d'entrée (1,5 s) et de sortie (16 s) : sauf pour les styles qui le refusent (la voix, dont chaque mot doit s'entendre).
+    var fondu = styleCourant().fondu !== false;
+    master = ac.createGain(); master.gain.value = fondu ? 0 : 1; master.connect(ac.destination);
+    T0 = ac.currentTime + 0.4 + PREPARATION;   // T0 = début de la première inspiration
     for (var i = 0; i < n; i++) {
       var seg = i === n - 1 ? 4 : (i === n - 2 ? 3 : i % 4);
       var s = ac.createBufferSource(); s.buffer = buf; s.connect(master);
@@ -223,6 +221,7 @@
       if (i === 0) { ts = T0; off += PRE; dur -= PRE; }
       s.start(ts, off, dur); noeuds.push(s);
     }
+    if (!fondu) return;
     var FI = 1.5, FO = 16, cin = new Float32Array(64), cout = new Float32Array(64);
     for (var k = 0; k < 64; k++) {
       cin[k] = Math.pow(Math.sin(k / 63 * Math.PI / 2), 2);
@@ -258,13 +257,18 @@
     redimensionner();
     var r = rythmeCourant(), cyc = r.insp + r.exp;
     // L'image lit l'horloge audio : aucune horloge séparée, donc aucun décalage possible.
-    var t = Math.max(0, tempsSeance());
+    var brut = tempsSeance(), t = Math.max(0, brut);
     if (t >= D) { terminer(); return; }
     ctx.clearRect(0, 0, W, H);
     DESSINS[etat.vue](ctx, W, H, t, r, performance.now() / 1000);
-    var p = ((t % cyc) + cyc) % cyc, enInspiration = p < r.insp;
-    phaseEl.textContent = enInspiration ? 'Inspire' : 'Expire';
-    countEl.textContent = Math.ceil(enInspiration ? r.insp - p : cyc - p);
+    if (brut < 0) {   // préparation : l'image attend en bas, compte à rebours 3, 2, 1
+      phaseEl.textContent = 'Prépare-toi';
+      countEl.textContent = Math.min(PREPARATION, Math.ceil(-brut));
+    } else {
+      var p = ((t % cyc) + cyc) % cyc, enInspiration = p < r.insp;
+      phaseEl.textContent = enInspiration ? 'Inspire' : 'Expire';
+      countEl.textContent = Math.ceil(enInspiration ? r.insp - p : cyc - p);
+    }
     remainEl.textContent = mmss(D - t);
     requestAnimationFrame(image);
   }
@@ -283,7 +287,7 @@
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     ac.resume();
     var r = rythmeCourant();
-    var url = 'musique/' + etat.style + '_' + r.id + '_' + etat.ambiance + '.mp3';
+    var url = 'musique/' + etat.style + '_' + r.id + '_majeur.mp3';
     charger(url).then(function (buf) {
       nettoyer();
       D = etat.duree * 60;
@@ -305,7 +309,7 @@
     actif = false; nettoyer(); relacherEcran();
     var r = rythmeCourant();
     document.getElementById('fin-detail').textContent =
-      etat.duree + ' minutes, ' + styleCourant().nom + ', rythme ' + r.id + ', ambiance ' + etat.ambiance + '.';
+      etat.duree + ' minutes, ' + styleCourant().nom + ', rythme ' + r.id + '.';
     montrer('fin');
   }
 

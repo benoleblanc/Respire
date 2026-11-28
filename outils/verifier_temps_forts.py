@@ -55,7 +55,7 @@ def attaques(racine, style, rythme, amb):
 
 if __name__ == '__main__':
     racine = sys.argv[1]
-    styles = sys.argv[2:] or ['ruisseau', 'veillee', 'sentier', 'eclosion', 'brume', 'souffle']
+    styles = sys.argv[2:] or ['sentier', 'eclosion', 'resonance']
     for st in styles:
         for r in ('6-6', '4-6'):
             for amb in ('majeur',):

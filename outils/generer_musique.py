@@ -8,7 +8,7 @@ on obtient exactement le même son que si toute la pièce avait été rendue d'u
 
 Produit aussi un MIDI de 5 minutes par pièce (pour modifier le son dans un logiciel) et catalogue.js.
 
-Usage :  python3 generer_musique.py <dossier_racine_du_depot> [--rapide]
+Usage :  python generer_musique.py <dossier_racine_du_depot> [--styles resonance,sentier] [--un]
 Dépendances : numpy, scipy, midiutil, ffmpeg.
 """
 import json
@@ -28,26 +28,25 @@ PRE = 1.5      # pré-entrée avant le début du cycle (fondu d'entrée de la na
 TAIL = 8.0     # résonance après la fin du cycle
 GAP = 0.5      # silence entre deux morceaux dans la planche
 RYTHMES = [(6, 6), (5, 5), (4, 6)]
-AMBIANCES = ['majeur', 'mineur']
+AMBIANCES = ['majeur']   # seule l'ambiance majeure est conservée (les fichiers gardent « _majeur » dans leur nom)
 DUREES = [3, 5, 10]
 
 STYLES = [
-    dict(id='ruisseau', nom='Ruisseau', instrument='Piano',
-         desc="Des arpèges de piano qui montent puis redescendent, comme l'eau qui coule."),
-    dict(id='veillee', nom='Veillée', instrument='Guitare',
-         desc="Des arpèges de guitare acoustique, chaleureux, comme près du feu."),
     dict(id='sentier', nom='Sentier', instrument='Piano',
          desc="Des accords posés au début de chaque souffle et une mélodie lente, pas à pas."),
-    dict(id='eclosion', nom='Éclosion', instrument='Nappe douce',
+    dict(id='eclosion', nom='Éclosion', instrument='Sons tenus',
          desc="Les notes d'un accord s'ajoutent une à une à l'inspiration, puis se retirent à l'expiration."),
-    dict(id='brume', nom='Brume', instrument='Nappe douce',
-         desc="Une nappe qui glisse doucement vers le haut, puis vers le bas."),
-    dict(id='souffle', nom='Souffle', instrument='Nappe et cloches',
-         desc="Presque rien : une nappe qui respire et quelques notes éparses."),
+    dict(id='resonance', nom='Résonance', instrument='Cloches douces',
+         desc="Une note claire à chaque inspiration, une note plus grave à chaque expiration, qui s'éteignent lentement."),
+    dict(id='voix', nom='Voix', instrument='Voix', fondu=False,   # fondu=False : pas de fondu d'entrée ni de sortie dans l'app
+         desc="Une voix douce qui dit « Inspire » au début de chaque inspiration et « Expire » au début de chaque expiration."),
 ]
 STYLE_IDS = [s['id'] for s in STYLES]
+# Numéro fixe par style pour le hasard (graine) : retirer ou ajouter un style ne change pas le son des autres.
+# (Styles retirés : ruisseau=0, veillee=1, brume=4, souffle=5. Ne pas réutiliser ces numéros.)
+NUM_STYLE = dict(sentier=2, eclosion=3, resonance=6, voix=7)   # (resonance s'appelait « gongs »)
 
-# Do majeur : C - G - Am - F   |   Do mineur : Cm - Ab - Eb - Bb
+# Do majeur : C - G - Am - F
 HARMONIE = {
     'majeur': dict(
         accords=['C', 'G', 'Am', 'F'],
@@ -58,19 +57,10 @@ HARMONIE = {
             'F':  dict(racine=41, iv=[0, 4, 7], depart=60),
         },
         gamme=(0, 2, 4, 5, 7, 9, 11), tonique='C'),
-    'mineur': dict(
-        accords=['Cm', 'Ab', 'Eb', 'Bb'],
-        defs={
-            'Cm': dict(racine=48, iv=[0, 3, 7], depart=60),
-            'Ab': dict(racine=44, iv=[0, 4, 7], depart=56),
-            'Eb': dict(racine=51, iv=[0, 4, 7], depart=63),
-            'Bb': dict(racine=46, iv=[0, 4, 7], depart=58),
-        },
-        gamme=(0, 2, 3, 5, 7, 8, 10), tonique='Cm'),
 }
 
 # volume moyen visé (RMS) selon le style
-CIBLE_RMS = dict(ruisseau=0.10, veillee=0.10, sentier=0.11, eclosion=0.09, brume=0.08, souffle=0.075)
+CIBLE_RMS = dict(sentier=0.11, eclosion=0.09, resonance=0.08, voix=0.03)
 
 
 def mtof(m):
@@ -103,27 +93,6 @@ def piano(rng, midi, vel, length):
     return out / 9.0 * vel
 
 
-def guitare(rng, midi, vel, length):
-    f0 = mtof(midi)
-    t = np.arange(int(SR * length)) / SR
-    tau = max(1.4, 4.2 - (midi - 40) * 0.05)
-    out = np.zeros_like(t)
-    for n in range(1, 14):
-        fn = n * f0 * np.sqrt(1 + 0.00008 * n * n)
-        if fn > 7000:
-            break
-        pincement = abs(np.sin(n * np.pi * 0.17)) + 0.15
-        a = pincement / n ** 1.1
-        dec = np.exp(-t / (tau / (1 + 0.55 * (n - 1))))
-        out += a * dec * np.sin(2 * np.pi * fn * t + rng.uniform(0, 6.28))
-    out *= np.minimum(1, t / 0.004) * np.minimum(1, (length - t) / 0.7)
-    click = rng.standard_normal(len(t)) * np.exp(-t / 0.012) * 0.05 * vel
-    out += sosfilt(butter(2, 1800, 'low', fs=SR, output='sos'), click)
-    corps = sosfilt(butter(2, [90, 140], 'band', fs=SR, output='sos'), out)
-    out = out + 0.5 * corps
-    return out / 6.0 * vel
-
-
 def ton(rng, midi, vel, length, rel):
     """Son tenu et doux (attaque lente, relâchement progressif) pour Éclosion."""
     f0 = mtof(midi)
@@ -137,9 +106,60 @@ def ton(rng, midi, vel, length, rel):
     return out * att * np.sin(r * np.pi / 2) ** 2 * vel * 0.17
 
 
+def gong(rng, midi, vel, length):
+    """Gong doux, accordé : plusieurs sons partiels qui ne sont pas des multiples exacts de la note
+    (c'est ce qui donne le timbre métallique), qui s'éteignent à des vitesses différentes.
+    Le coup de maillet est amorti (attaque d'environ 30 ms) pour rester doux."""
+    f0 = mtof(midi)
+    t = np.arange(int(SR * length)) / SR
+    # (rapport avec la note, force, durée d'extinction en secondes)
+    partiels = [(1.0, 1.00, 4.6), (1.504, 0.62, 3.6), (2.0, 0.50, 3.0), (2.51, 0.34, 2.1),
+                (3.02, 0.20, 1.5), (4.07, 0.11, 1.0)]
+    out = np.zeros_like(t)
+    for rapport, a, tau in partiels:
+        fn = f0 * rapport
+        if fn > 6000:
+            continue
+        dec = np.exp(-t / tau)
+        # deux sons très légèrement désaccordés : ils « battent » lentement, comme le frémissement d'un gong
+        for det in (-0.45, 0.45):
+            out += 0.5 * a * dec * np.sin(2 * np.pi * (fn + det * rapport) * t + rng.uniform(0, 6.28))
+    # le coup de maillet : un petit « boum » grave et très bref
+    boum = rng.standard_normal(len(t)) * np.exp(-t / 0.05)
+    out += 0.10 * sosfilt(butter(2, 700, 'low', fs=SR, output='sos'), boum)
+    out *= np.minimum(1, t / 0.03) ** 1.5 * np.minimum(1, np.maximum(0, length - t) / 0.8)
+    return out / 3.2 * vel
+
+
+# Voix : deux enregistrements (sources_voix/inspire.mp3 et expire.mp3), pas de synthèse, pas de réverbération.
+# Pour chacun on garde le délai avant que la parole commence, afin que le DÉBUT DU MOT (et non le
+# début du fichier) tombe exactement sur le début de l'inspiration ou de l'expiration.
+VOIX = {}   # nom -> (signal, délai en secondes avant le début de la parole)
+
+
+def charger_voix(racine):
+    if VOIX:
+        return
+    for nom in ('inspire', 'expire'):
+        chemin = os.path.join(racine, 'sources_voix', nom + '.mp3')
+        brut = subprocess.run(['ffmpeg', '-v', 'error', '-i', chemin, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'],
+                              capture_output=True, check=True).stdout
+        x = np.frombuffer(brut, '<f4').astype(float)
+        hop = int(0.01 * SR)
+        n = len(x) // hop
+        env = np.sqrt((x[:n * hop].reshape(n, hop) ** 2).mean(1))
+        VOIX[nom] = (x, int(np.argmax(env > 0.1 * env.max())) * 0.01)   # parole = 1er instant à plus de 10 % du maximum
+
+
+def voix(rng, midi, vel, length):
+    """midi = 0 : « Inspire », midi = 1 : « Expire » (la hauteur n'a pas de sens ici)."""
+    return VOIX['inspire' if midi == 0 else 'expire'][0] * vel
+
+
 SYNTH = dict(piano=lambda r, m, v, l, rel: piano(r, m, v, l),
-             guitar=lambda r, m, v, l, rel: guitare(r, m, v, l),
-             tone=lambda r, m, v, l, rel: ton(r, m, v, l, rel))
+             voix=lambda r, m, v, l, rel: voix(r, m, v, l),
+             tone=lambda r, m, v, l, rel: ton(r, m, v, l, rel),
+             gong=lambda r, m, v, l, rel: gong(r, m, v, l))
 
 
 # ---------------------------------------------------------------- écriture musicale
@@ -149,28 +169,20 @@ SYNTH = dict(piano=lambda r, m, v, l, rel: piano(r, m, v, l),
 # (arpèges, mélodie, nappe) reste nettement plus doux que ces accords.
 V_INSP = 0.70   # force de l'accord au début de l'inspiration
 V_EXP = 0.78    # début de l'expiration : plus grave, donc frappé plus fort pour s'entendre aussi bien
+V_GONG_INSP = 0.70   # gong aigu de l'inspiration
+V_GONG_EXP = 0.85    # gong grave de l'expiration (plus fort : le grave s'entend moins)
 
 
-def notes_arpege(d):
+def temps_forts(ev, d, insp, exp, final, instr, v_insp, v_exp):
     r, iv = d['racine'], d['iv']
-    return [r, r + 7, r + 12, r + 12 + iv[1], r + 12 + iv[2], r + 24]
-
-
-def temps_forts(ev, d, insp, exp, final, instr, v_insp, v_exp, leger=False):
-    r, iv = d['racine'], d['iv']
-    if leger:   # accords plus clairsemés (nappes, cloches)
-        haut = [r + 12, r + 12 + iv[2], r + 24]
-        bas = [r, r + 12]
-    else:
-        haut = [r, r + 12, r + 12 + iv[1], r + 12 + iv[2], r + 24]
-        grave = r - 12 if r - 12 >= 32 else r
-        bas = sorted({grave, r, r + iv[1], r + iv[2]})
-    etale = 0.035 if instr == 'guitar' else 0.0   # guitare : accord légèrement gratté
+    haut = [r, r + 12, r + 12 + iv[1], r + 12 + iv[2], r + 24]
+    grave = r - 12 if r - 12 >= 32 else r
+    bas = sorted({grave, r, r + iv[1], r + iv[2]})
     for k, m in enumerate(haut):
-        ev.append(dict(i=instr, m=m, t=k * etale, len=insp + 0.5 - k * etale, v=v_insp, pan=0.0))
+        ev.append(dict(i=instr, m=m, t=0.0, len=insp + 0.5, v=v_insp, pan=0.0))
     for k, m in enumerate(bas):
         longueur = 9.0 if final else exp + 0.5
-        ev.append(dict(i=instr, m=m, t=insp + k * etale, len=longueur - k * etale, v=v_exp, pan=0.0))
+        ev.append(dict(i=instr, m=m, t=float(insp), len=longueur, v=v_exp, pan=0.0))
 
 
 def construire(style, d, gamme_pcs, insp, exp, final):
@@ -180,19 +192,7 @@ def construire(style, d, gamme_pcs, insp, exp, final):
     pad_notes = [r + 12, r + 12 + iv[2], r + 24 + iv[1]]
     pad = dict(kind='pad', notes=pad_notes, gain=0.012, floor=0.08)
 
-    if style in ('ruisseau', 'veillee'):
-        instr = 'piano' if style == 'ruisseau' else 'guitar'
-        temps_forts(ev, d, insp, exp, final, instr, V_INSP, V_EXP)
-        arp = notes_arpege(d)
-        # montée douce : 5 notes qui suivent l'accord, de plus en plus hautes
-        for k in range(1, 6):
-            ev.append(dict(i=instr, m=arp[k], t=k * insp / 6.0, len=3.5, v=0.22 + 0.02 * k, pan=-0.4 + 0.15 * k))
-        # descente douce : 5 notes qui suivent l'accord, de plus en plus basses
-        for j in range(1, 6):
-            ev.append(dict(i=instr, m=arp[5 - j], t=insp + j * exp / 6.0, len=3.5, v=0.30 - 0.03 * j, pan=0.4 - 0.15 * j))
-        pad['gain'] = 0.010 if style == 'ruisseau' else 0.008
-
-    elif style == 'sentier':
+    if style == 'sentier':
         temps_forts(ev, d, insp, exp, final, 'piano', V_INSP, V_EXP)
         gamme = [m for m in range(36, 90) if m % 12 in gamme_pcs]
         i0 = gamme.index(d['depart'])
@@ -213,13 +213,19 @@ def construire(style, d, gamme_pcs, insp, exp, final):
             ev.append(dict(i='tone', m=m, t=entree, len=(sortie - entree) + rel, rel=rel, v=0.22 + 0.015 * k, pan=-0.25 + 0.12 * k))
         pad['gain'] = 0.008; pad['floor'] = 0.05
 
-    elif style == 'brume':
-        temps_forts(ev, d, insp, exp, final, 'piano', 0.62, 0.86, leger=True)
-        pad = dict(kind='glide', notes=pad_notes + [r + 24], gain=0.018, floor=0.10, shift=2.0)
+    elif style == 'resonance':
+        # Deux notes seulement (sons de gong doux), accordées sur l'accord du moment : une note plus aiguë
+        # à chaque début d'inspiration, une note plus grave (une octave plus bas) à chaque début d'expiration.
+        ev.append(dict(i='gong', m=r + 12, t=0.0, len=insp + 7.0, v=V_GONG_INSP, pan=-0.12))
+        ev.append(dict(i='gong', m=r, t=float(insp), len=(12.0 if final else exp + 7.0), v=V_GONG_EXP, pan=0.12))
+        pad['gain'] = 0.0   # pas de fond sonore : seulement les gongs
 
-    elif style == 'souffle':
-        temps_forts(ev, d, insp, exp, final, 'piano', 0.62, 0.86, leger=True)
-        pad = dict(kind='pad', notes=pad_notes + [r + 24 + iv[2]], gain=0.022, floor=0.03)
+    elif style == 'voix':
+        # La voix seule, sans fond sonore. Les clips sont posés un peu avant le temps fort (de la durée
+        # du silence au début de l'enregistrement) pour que le mot commence pile sur le temps fort.
+        ev.append(dict(i='voix', m=0, t=-VOIX['inspire'][1], len=2.0, v=1.0, pan=0.0))
+        ev.append(dict(i='voix', m=1, t=insp - VOIX['expire'][1], len=2.0, v=1.0, pan=0.0))
+        pad['gain'] = 0.0
     return ev, pad
 
 
@@ -281,8 +287,9 @@ def rendre_morceau(style, d, gamme_pcs, insp, exp, final, seed):
     nappe = signal_nappe(rng, pad, cyc, insp, exp, n)
     L[: len(nappe)] += nappe
     R[: len(nappe)] += nappe
-    L = 0.70 * L + 0.36 * fftconvolve(L, IR_L)[:n]
-    R = 0.70 * R + 0.36 * fftconvolve(R, IR_R)[:n]
+    if style != 'voix':   # réverbération pour les musiques ; la voix reste sèche (sans réverbération)
+        L = 0.70 * L + 0.36 * fftconvolve(L, IR_L)[:n]
+        R = 0.70 * R + 0.36 * fftconvolve(R, IR_R)[:n]
     # fondu d'entrée très court et fondu de sortie sur la fin de la queue
     f = int(0.03 * SR)
     L[:f] *= np.linspace(0, 1, f); R[:f] *= np.linspace(0, 1, f)
@@ -317,10 +324,12 @@ def normaliser(morceaux, cyc, cible):
 
 def produire(args):
     style, insp, exp, amb, racine, rapide = args
+    if style == 'voix':
+        charger_voix(racine)
     H = HARMONIE[amb]
     cyc = insp + exp
-    sid = STYLE_IDS.index(style)
-    base_seed = 100 * sid + 10 * insp + exp + (0 if amb == 'majeur' else 7)
+    sid = NUM_STYLE[style]
+    base_seed = 100 * sid + 10 * insp + exp
     ordre = list(H['accords']) + [H['tonique']]
     morceaux = []
     for k, nom in enumerate(ordre):
@@ -342,7 +351,8 @@ def produire(args):
             w.writeframes(st.tobytes())
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-codec:a', 'libmp3lame',
                         '-b:a', '80k', os.path.join(dossier, nom + '.mp3')], check=True)
-    ecrire_midi(style, insp, exp, amb, os.path.join(racine, 'midi', nom + '.mid'))
+    if style != 'voix':   # pas de MIDI pour la voix : ce sont des enregistrements, pas des notes
+        ecrire_midi(style, insp, exp, amb, os.path.join(racine, 'midi', nom + '.mid'))
     return nom, round(rms, 3), round(crete, 2), round(gain, 2)
 
 
@@ -354,15 +364,16 @@ def ecrire_midi(style, insp, exp, amb, chemin):
     os.makedirs(os.path.dirname(chemin), exist_ok=True)
     m = MIDIFile(2, deinterleave=False)
     m.addTempo(0, 0, 60); m.addTempo(1, 0, 60)   # 60 BPM : 1 temps = 1 seconde
-    prog0 = {'veillee': 24, 'eclosion': 89}.get(style, 0)
+    prog0 = {'eclosion': 89, 'resonance': 14}.get(style, 0)   # 14 = cloches tubulaires (pas de gong en MIDI standard)
     m.addProgramChange(0, 0, 0, prog0)
     m.addProgramChange(1, 1, 0, 89)
     for ci, nom in enumerate(prog):
         ev, pad = construire(style, H['defs'][nom], H['gamme'], insp, exp, ci == ncyc - 1)
         for e in ev:
             m.addNote(0, 0, e['m'], ci * cyc + e['t'], min(e['len'], 6.5), int(e['v'] * 127))
-        for k, p in enumerate(pad['notes'][:2]):
-            m.addNote(1, 1, p, ci * cyc, cyc, 40 - 4 * k)
+        if pad['gain'] > 0:
+            for k, p in enumerate(pad['notes'][:2]):
+                m.addNote(1, 1, p, ci * cyc, cyc, 40 - 4 * k)
     with open(chemin, 'wb') as f:
         m.writeFile(f)
 
@@ -371,8 +382,8 @@ def ecrire_catalogue(racine):
     cat = dict(
         pre=PRE, tail=TAIL, gap=GAP, durees=DUREES,
         rythmes=[dict(id=f'{a}-{b}', insp=a, exp=b) for a, b in RYTHMES],
-        ambiances=AMBIANCES,
-        styles=[dict(id=s['id'], nom=s['nom'], instrument=s['instrument'], desc=s['desc']) for s in STYLES])
+        styles=[dict(id=s['id'], nom=s['nom'], instrument=s['instrument'], desc=s['desc'], fondu=s.get('fondu', True))
+                for s in STYLES])
     with open(os.path.join(racine, 'catalogue.js'), 'w', encoding='utf-8') as f:
         f.write('// Généré par outils/generer_musique.py : ne pas modifier à la main.\n')
         f.write('window.CATALOGUE = ' + json.dumps(cat, ensure_ascii=False, indent=2) + ';\n')
@@ -383,6 +394,9 @@ def main():
     os.makedirs(racine, exist_ok=True)
     ecrire_catalogue(racine)
     travaux = [(s, a, b, amb, racine, False) for s in STYLE_IDS for a, b in RYTHMES for amb in AMBIANCES]
+    if '--styles' in sys.argv:   # ex. : --styles resonance  (ne régénère que ces styles, les autres fichiers restent intacts)
+        voulus = sys.argv[sys.argv.index('--styles') + 1].split(',')
+        travaux = [t for t in travaux if t[0] in voulus]
     if '--un' in sys.argv:
         travaux = travaux[:1]
     with mp.Pool(min(os.cpu_count() or 1, 4)) as pool:

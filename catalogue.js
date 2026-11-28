@@ -25,46 +25,34 @@ window.CATALOGUE = {
       "exp": 6
     }
   ],
-  "ambiances": [
-    "majeur",
-    "mineur"
-  ],
   "styles": [
-    {
-      "id": "ruisseau",
-      "nom": "Ruisseau",
-      "instrument": "Piano",
-      "desc": "Des arpèges de piano qui montent puis redescendent, comme l'eau qui coule."
-    },
-    {
-      "id": "veillee",
-      "nom": "Veillée",
-      "instrument": "Guitare",
-      "desc": "Des arpèges de guitare acoustique, chaleureux, comme près du feu."
-    },
     {
       "id": "sentier",
       "nom": "Sentier",
       "instrument": "Piano",
-      "desc": "Des accords posés au début de chaque souffle et une mélodie lente, pas à pas."
+      "desc": "Des accords posés au début de chaque souffle et une mélodie lente, pas à pas.",
+      "fondu": true
     },
     {
       "id": "eclosion",
       "nom": "Éclosion",
-      "instrument": "Nappe douce",
-      "desc": "Les notes d'un accord s'ajoutent une à une à l'inspiration, puis se retirent à l'expiration."
+      "instrument": "Sons tenus",
+      "desc": "Les notes d'un accord s'ajoutent une à une à l'inspiration, puis se retirent à l'expiration.",
+      "fondu": true
     },
     {
-      "id": "brume",
-      "nom": "Brume",
-      "instrument": "Nappe douce",
-      "desc": "Une nappe qui glisse doucement vers le haut, puis vers le bas."
+      "id": "resonance",
+      "nom": "Résonance",
+      "instrument": "Cloches douces",
+      "desc": "Une note claire à chaque inspiration, une note plus grave à chaque expiration, qui s'éteignent lentement.",
+      "fondu": true
     },
     {
-      "id": "souffle",
-      "nom": "Souffle",
-      "instrument": "Nappe et cloches",
-      "desc": "Presque rien : une nappe qui respire et quelques notes éparses."
+      "id": "voix",
+      "nom": "Voix",
+      "instrument": "Voix",
+      "desc": "Une voix douce qui dit « Inspire » au début de chaque inspiration et « Expire » au début de chaque expiration.",
+      "fondu": false
     }
   ]
 };
