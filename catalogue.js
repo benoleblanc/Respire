@@ -10,14 +10,21 @@ window.CATALOGUE = {
   ],
   "rythmes": [
     {
-      "id": "6-6",
-      "insp": 6,
-      "exp": 6
+      "id": "soupir",
+      "nom": "Soupir cyclique",
+      "insp": 3,
+      "insp2": 1,
+      "exp": 8
     },
     {
       "id": "5-5",
       "insp": 5,
       "exp": 5
+    },
+    {
+      "id": "6-6",
+      "insp": 6,
+      "exp": 6
     },
     {
       "id": "4-6",
@@ -26,20 +33,6 @@ window.CATALOGUE = {
     }
   ],
   "styles": [
-    {
-      "id": "sentier",
-      "nom": "Sentier",
-      "instrument": "Piano",
-      "desc": "Des accords posés au début de chaque souffle et une mélodie lente, pas à pas.",
-      "fondu": true
-    },
-    {
-      "id": "eclosion",
-      "nom": "Éclosion",
-      "instrument": "Sons tenus",
-      "desc": "Les notes d'un accord s'ajoutent une à une à l'inspiration, puis se retirent à l'expiration.",
-      "fondu": true
-    },
     {
       "id": "resonance",
       "nom": "Résonance",
@@ -53,6 +46,20 @@ window.CATALOGUE = {
       "instrument": "Voix",
       "desc": "Une voix douce qui dit « Inspire » au début de chaque inspiration et « Expire » au début de chaque expiration.",
       "fondu": false
+    },
+    {
+      "id": "sentier",
+      "nom": "Sentier",
+      "instrument": "Piano",
+      "desc": "Des accords posés au début de chaque souffle et une mélodie lente, pas à pas.",
+      "fondu": true
+    },
+    {
+      "id": "eclosion",
+      "nom": "Éclosion",
+      "instrument": "Sons tenus",
+      "desc": "Les notes d'un accord s'ajoutent une à une à l'inspiration, puis se retirent à l'expiration.",
+      "fondu": true
     }
   ]
 };

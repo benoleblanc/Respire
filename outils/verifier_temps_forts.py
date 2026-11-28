@@ -17,9 +17,17 @@ def decoder(chemin):
     return np.frombuffer(brut, '<f4').reshape(-1, 2)
 
 
-def simuler(racine, style, rythme, amb, n=12):
+def decouper(rythme):
+    """(inspiration, « encore », expiration) en secondes. « encore » vaut 0 pour 6-6, 5-5 et 4-6."""
+    if rythme == 'soupir':
+        return 3, 1, 8
     a, b = map(int, rythme.split('-'))
-    cyc = a + b
+    return a, 0, b
+
+
+def simuler(racine, style, rythme, amb, n=12):
+    a, i2, b = decouper(rythme)
+    cyc = a + i2 + b
     x = decoder(f'{racine}/musique/{style}_{rythme}_{amb}.mp3')
     reg = int(round((PRE + cyc + TAIL) * SR))
     stride = reg + int(GAP * SR)
@@ -30,11 +38,11 @@ def simuler(racine, style, rythme, amb, n=12):
         o = int(round(i * cyc * SR))
         s = x[seg * stride: seg * stride + reg]
         m[o:o + len(s)] += s[:tot - o]
-    return m.mean(1), a, b, cyc
+    return m.mean(1), a, i2, cyc
 
 
 def attaques(racine, style, rythme, amb):
-    mono, a, b, cyc = simuler(racine, style, rythme, amb)
+    mono, a, i2, cyc = simuler(racine, style, rythme, amb)
     nh = len(mono) // HOP
     env = np.sqrt((mono[:nh * HOP].reshape(nh, HOP) ** 2).mean(1))
     flux = np.maximum(0, np.diff(env, prepend=env[0]))
@@ -49,16 +57,18 @@ def attaques(racine, style, rythme, amb):
         i = int(round(t / 0.02))
         return float(pos[max(0, i - 5): i + 8].max())
     mx = float(pos.max())
-    return dict(debut_insp=force(0) / mx, debut_exp=force(a) / mx,
+    return dict(debut_insp=force(0) / mx, debut_exp=force(a + i2) / mx,
+                debut_encore=(force(a) / mx if i2 else None),
                 pic_t=round(float(np.argmax(pos)) * 0.02, 2), a=a, cyc=cyc)
 
 
 if __name__ == '__main__':
     racine = sys.argv[1]
-    styles = sys.argv[2:] or ['sentier', 'eclosion', 'resonance']
+    styles = sys.argv[2:] or ['sentier', 'eclosion', 'resonance', 'voix']
     for st in styles:
-        for r in ('6-6', '4-6'):
+        for r in ('6-6', '4-6', 'soupir'):
             for amb in ('majeur',):
                 d = attaques(racine, st, r, amb)
-                print(f"{st:9s} {r} | attaque début inspiration: {d['debut_insp']:.2f}  début expiration: {d['debut_exp']:.2f}"
+                encore = f"  « encore »: {d['debut_encore']:.2f}" if d['debut_encore'] is not None else ''
+                print(f"{st:9s} {r:6s} | attaque début inspiration: {d['debut_insp']:.2f}{encore}  début expiration: {d['debut_exp']:.2f}"
                       f"  (1,00 = la plus forte attaque du cycle, à t={d['pic_t']} s)")

@@ -3,8 +3,16 @@
 
   /* ---------- Données (le catalogue vient de catalogue.js, généré avec la musique) ---------- */
   var CAT = window.CATALOGUE;
+  // Un rythme = inspiration (insp), puis éventuellement « encore » (insp2, la petite inspiration en plus du
+  // soupir cyclique), puis expiration (exp). Les rythmes 6-6, 5-5 et 4-6 n'ont pas d'insp2.
   var RYTHMES = CAT.rythmes.map(function (r) {
-    return { id: r.id, insp: r.insp, exp: r.exp, desc: 'Inspire ' + r.insp + ' s, expire ' + r.exp + ' s' };
+    var i2 = r.insp2 || 0;
+    return {
+      id: r.id, nom: r.nom || r.id, insp: r.insp, insp2: i2, exp: r.exp,
+      desc: i2 ? 'Inspire ' + r.insp + ' s, encore ' + i2 + ' s, expire ' + r.exp + ' s'
+               : 'Inspire ' + r.insp + ' s, expire ' + r.exp + ' s',
+      libelle: i2 ? 'soupir cyclique' : 'rythme ' + r.id
+    };
   });
   var STYLES = CAT.styles;
   var DUREES = CAT.durees.map(function (d) { return { id: d, titre: d + ' min' }; });
@@ -14,7 +22,10 @@
     { id: 'soleil', titre: 'Soleil' }
   ];
 
-  var etat = { rythme: '6-6', style: 'sentier', duree: 5, vue: 'colline' };
+  // Au premier démarrage, on présélectionne le premier choix de chaque liste (l'ordre des listes est l'ordre de préférence).
+  var etat = { rythme: RYTHMES[0].id, style: STYLES[0].id, duree: 5, vue: 'colline' };
+  // Les vignettes de l'accueil gardent leur apparence d'origine (rythme 6-6), quel que soit l'ordre des rythmes.
+  var RYTHME_VIGNETTE = RYTHMES.filter(function (r) { return r.id === '6-6'; })[0] || RYTHMES[0];
   var LISTES = { rythme: RYTHMES, style: STYLES, duree: DUREES, vue: VUES };
   try {
     var sauve = JSON.parse(localStorage.getItem('respire2') || '{}');
@@ -29,10 +40,17 @@
 
   /* ---------- Courbe de respiration ---------- */
   // 0 = bas, 1 = haut. Monte pendant l'inspiration, redescend pendant l'expiration.
+  // Soupir cyclique : la montée se fait en deux temps (la grande inspiration jusqu'à 82 %, puis « encore »).
   function niveau(t, r) {
-    var cyc = r.insp + r.exp, p = ((t % cyc) + cyc) % cyc;
-    return p < r.insp ? 0.5 * (1 - Math.cos(Math.PI * p / r.insp))
-                      : 0.5 * (1 + Math.cos(Math.PI * (p - r.insp) / r.exp));
+    var i2 = r.insp2 || 0, cyc = r.insp + i2 + r.exp, p = ((t % cyc) + cyc) % cyc;
+    if (!i2) {
+      return p < r.insp ? 0.5 * (1 - Math.cos(Math.PI * p / r.insp))
+                        : 0.5 * (1 + Math.cos(Math.PI * (p - r.insp) / r.exp));
+    }
+    var A = 0.82;
+    if (p < r.insp) return A * 0.5 * (1 - Math.cos(Math.PI * p / r.insp));
+    if (p < r.insp + i2) return A + (1 - A) * 0.5 * (1 - Math.cos(Math.PI * (p - r.insp) / i2));
+    return 0.5 * (1 + Math.cos(Math.PI * (p - r.insp - i2) / r.exp));
   }
   function lerp(x, y, k) { return x + (y - x) * k; }
   function mix(c1, c2, k) {
@@ -143,7 +161,11 @@
     liste.forEach(function (o) {
       var b = el('button', 'opt'); b.type = 'button'; b.dataset.id = o.id;
       rendu(b, o);
-      b.addEventListener('click', function () { etat[cle] = o.id; sauvegarder(); majSelection(); });
+      b.addEventListener('click', function () {
+        etat[cle] = o.id;
+        if (cle === 'rythme' && o.insp2) etat.duree = 5;   // le soupir cyclique a été étudié sur des séances de 5 minutes
+        sauvegarder(); majSelection();
+      });
       conteneur.appendChild(b);
     });
   }
@@ -163,12 +185,12 @@
       if (!w || !h) return;
       cv.width = Math.round(w * d); cv.height = Math.round(h * d);
       var c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
-      DESSINS[cv.dataset.vue](c, w, h, 4.5, RYTHMES[0], 2);
+      DESSINS[cv.dataset.vue](c, w, h, 4.5, RYTHME_VIGNETTE, 2);
     });
   }
   function construireAccueil() {
     construireOptions(document.getElementById('opt-rythme'), RYTHMES, 'rythme', function (b, o) {
-      b.innerHTML = '<span class="t">' + o.id + '</span>';
+      b.innerHTML = '<span class="t">' + o.nom + '</span>';
     });
     construireOptions(document.getElementById('opt-style'), STYLES, 'style', function (b, o) {
       b.innerHTML = '<span class="t">' + o.nom + '</span>';
@@ -197,10 +219,18 @@
       if (p && p.catch) p.catch(ko);
     });
   }
+  // Télécharge le fichier ; en cas d'échec passager (réseau instable, serveur local lent, fichier verrouillé un instant
+  // par un logiciel de synchronisation), on réessaie deux fois avant d'abandonner.
+  function recuperer(url, essai) {
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status + ' pour ' + url); return r.arrayBuffer(); })
+      .catch(function (e) {
+        if (essai >= 2) throw e;
+        return new Promise(function (ok) { setTimeout(ok, 900); }).then(function () { return recuperer(url, essai + 1); });
+      });
+  }
   function charger(url) {
     if (tampon.url === url) return Promise.resolve(tampon.buf);
-    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-      .then(decoder).then(function (b) { tampon = { url: url, buf: b }; return b; });
+    return recuperer(url, 0).then(decoder).then(function (b) { tampon = { url: url, buf: b }; return b; });
   }
   function nettoyer() {
     noeuds.forEach(function (s) { try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
@@ -208,7 +238,7 @@
     if (master) { try { master.disconnect(); } catch (e) {} master = null; }
   }
   function planifier(buf, r) {
-    var cyc = r.insp + r.exp, n = Math.round(D / cyc);
+    var cyc = r.insp + (r.insp2 || 0) + r.exp, n = Math.round(D / cyc);
     var PRE = CAT.pre, TAIL = CAT.tail, GAP = CAT.gap, reg = PRE + cyc + TAIL, stride = reg + GAP;
     // Fondu d'entrée (1,5 s) et de sortie (16 s) : sauf pour les styles qui le refusent (la voix, dont chaque mot doit s'entendre).
     var fondu = styleCourant().fondu !== false;
@@ -255,7 +285,7 @@
   function image() {
     if (!actif) return;
     redimensionner();
-    var r = rythmeCourant(), cyc = r.insp + r.exp;
+    var r = rythmeCourant(), i2 = r.insp2 || 0, cyc = r.insp + i2 + r.exp;
     // L'image lit l'horloge audio : aucune horloge séparée, donc aucun décalage possible.
     var brut = tempsSeance(), t = Math.max(0, brut);
     if (t >= D) { terminer(); return; }
@@ -265,9 +295,10 @@
       phaseEl.textContent = 'Prépare-toi';
       countEl.textContent = Math.min(PREPARATION, Math.ceil(-brut));
     } else {
-      var p = ((t % cyc) + cyc) % cyc, enInspiration = p < r.insp;
-      phaseEl.textContent = enInspiration ? 'Inspire' : 'Expire';
-      countEl.textContent = Math.ceil(enInspiration ? r.insp - p : cyc - p);
+      var p = ((t % cyc) + cyc) % cyc;
+      if (p < r.insp) { phaseEl.textContent = 'Inspire'; countEl.textContent = Math.ceil(r.insp - p); }
+      else if (p < r.insp + i2) { phaseEl.textContent = 'Encore'; countEl.textContent = Math.ceil(r.insp + i2 - p); }
+      else { phaseEl.textContent = 'Expire'; countEl.textContent = Math.ceil(cyc - p); }
     }
     remainEl.textContent = mmss(D - t);
     requestAnimationFrame(image);
@@ -296,7 +327,8 @@
       montrer('seance'); actif = true; pauseBtn.textContent = 'Pause';
       garderEcranAllume();
       requestAnimationFrame(image);
-    }).catch(function () {
+    }).catch(function (e) {
+      console.error('Respire : impossible de démarrer la séance (' + url + ')', e);   // la vraie cause, visible dans la console (F12)
       statut.textContent = "Impossible de charger la musique. Vérifie ta connexion et réessaie.";
     }).then(function () { goBtn.disabled = false; });
   }
@@ -309,7 +341,7 @@
     actif = false; nettoyer(); relacherEcran();
     var r = rythmeCourant();
     document.getElementById('fin-detail').textContent =
-      etat.duree + ' minutes, ' + styleCourant().nom + ', rythme ' + r.id + '.';
+      etat.duree + ' minutes, ' + styleCourant().nom + ', ' + r.libelle + '.';
     montrer('fin');
   }
 
