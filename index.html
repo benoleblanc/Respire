@@ -35,7 +35,7 @@
 
   <section aria-labelledby="h-style">
     <h2 id="h-style">Musique</h2>
-    <div class="opts cols-2 compact" id="opt-style" role="group" aria-labelledby="h-style"></div>
+    <div class="opts cols-3 compact" id="opt-style" role="group" aria-labelledby="h-style"></div>
     <p class="desc-style" id="desc-style" aria-live="polite"></p>
   </section>
 
@@ -46,12 +46,15 @@
 
   <section aria-labelledby="h-vue">
     <h2 id="h-vue">Image</h2>
-    <div class="opts cols-3 images" id="opt-vue" role="group" aria-labelledby="h-vue"></div>
+    <div class="opts cols-img images" id="opt-vue" role="group" aria-labelledby="h-vue"></div>
   </section>
 
   <div class="go-zone">
     <p class="statut" id="statut" role="status"></p>
-    <button id="go" class="primary" type="button">Commencer (5 min)</button>
+    <div class="go-ligne">
+      <button id="vib" type="button" aria-pressed="false" hidden><span>Vibration</span> <span id="vib-etat">non</span></button>
+      <button id="go" class="primary" type="button">Commencer (5 min)</button>
+    </div>
   </div>
 </main>
 

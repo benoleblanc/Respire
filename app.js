@@ -14,19 +14,21 @@
       libelle: i2 ? 'soupir cyclique' : 'rythme ' + r.id
     };
   });
-  var STYLES = CAT.styles;
+  // « Silence » n'a pas de fichier : il s'ajoute ici aux musiques du catalogue (muet = rien à charger ni à jouer).
+  var STYLES = CAT.styles.concat([{ id: 'silence', nom: 'Silence', instrument: 'Sans son', muet: true }]);
   var DUREES = CAT.durees.map(function (d) { return { id: d, titre: d + ' min' }; });
   var VUES = [
     { id: 'colline', titre: 'Colline' },
     { id: 'lac', titre: 'Lac' },
-    { id: 'soleil', titre: 'Soleil' }
+    { id: 'soleil', titre: 'Soleil' },
+    { id: 'nuit', titre: 'Nuit' }
   ];
 
   // Au premier démarrage, on présélectionne le premier choix de chaque liste (l'ordre des listes est l'ordre de préférence).
-  var etat = { rythme: RYTHMES[0].id, style: STYLES[0].id, duree: 5, vue: 'colline' };
+  var etat = { rythme: RYTHMES[0].id, style: STYLES[0].id, duree: 5, vue: 'colline', vibration: false };
   // Les vignettes de l'accueil gardent leur apparence d'origine (rythme 6-6), quel que soit l'ordre des rythmes.
   var RYTHME_VIGNETTE = RYTHMES.filter(function (r) { return r.id === '6-6'; })[0] || RYTHMES[0];
-  var LISTES = { rythme: RYTHMES, style: STYLES, duree: DUREES, vue: VUES };
+  var LISTES = { rythme: RYTHMES, style: STYLES, duree: DUREES, vue: VUES, vibration: [{ id: false }, { id: true }] };
   try {
     var sauve = JSON.parse(localStorage.getItem('respire2') || '{}');
     Object.keys(etat).forEach(function (k) {
@@ -149,10 +151,48 @@
     ctx.fillStyle = 'rgba(8,16,26,.85)'; ctx.fillRect(0, hor - 1, W, 2);
   }
 
-  var DESSINS = { colline: dessinerColline, lac: dessinerLac, soleil: dessinerSoleil };
+  // « Nuit » : des gris sur du noir, pour émettre très peu de lumière. La lune monte et passe du croissant à la
+  // pleine lune pendant l'inspiration, puis redescend et décroît pendant l'expiration.
+  function dessinerNuit(ctx, W, H, t, r, maintenant) {
+    var h = niveau(t, r), R = Math.min(W, H) * 0.17, x = W / 2, y = H * (0.62 - 0.17 * h);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    ETOILES.forEach(function (s, i) {   // quelques étoiles pâles qui scintillent doucement
+      ctx.fillStyle = 'rgba(190,190,200,' + (0.38 + 0.18 * Math.sin(maintenant * 0.7 + i * 1.9)) + ')';
+      ctx.beginPath(); ctx.arc(s[0] * W, s[1] * 2.2 * H, s[2] * (W > 600 ? 1.8 : 1.25), 0, 7); ctx.fill();
+    });
+    var halo = ctx.createRadialGradient(x, y, R * 0.8, x, y, R * 2.6);
+    halo.addColorStop(0, 'rgba(150,150,165,' + (0.03 + 0.09 * h) + ')'); halo.addColorStop(1, 'rgba(150,150,165,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, R * 2.6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#121214'; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();   // partie dans l'ombre
+    // Partie éclairée : le bord droit, puis la limite de l'ombre (une demi-ellipse). f = fraction éclairée.
+    var f = 0.14 + 0.86 * h;
+    ctx.save(); ctx.beginPath();
+    ctx.arc(x, y, R, -Math.PI / 2, Math.PI / 2);
+    ctx.ellipse(x, y, R * Math.abs(1 - 2 * f), R, 0, Math.PI / 2, -Math.PI / 2, f < 0.5);
+    ctx.closePath(); ctx.fillStyle = '#8e8e94'; ctx.fill(); ctx.clip();
+    [[-.30, -.28, .24], [.22, -.40, .13], [.34, .10, .21], [-.08, .36, .17], [-.48, .16, .11], [.12, -.04, .09]].forEach(function (m) {
+      var mx = x + m[0] * R, my = y + m[1] * R, mr = m[2] * R * 1.5;   // les « mers » de la lune, aux bords flous
+      var mer = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
+      mer.addColorStop(0, 'rgba(60,60,68,.24)'); mer.addColorStop(0.5, 'rgba(60,60,68,.16)'); mer.addColorStop(1, 'rgba(60,60,68,0)');
+      ctx.fillStyle = mer; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 7); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  var DESSINS = { colline: dessinerColline, lac: dessinerLac, soleil: dessinerSoleil, nuit: dessinerNuit };
+
+  /* ---------- Vibration ---------- */
+  // Durées en millisecondes : moyenne = 500, courte = 250 (assez longues pour être senties, téléphone posé sur le ventre).
+  // Pour « expire » : vibration, silence, vibration.
+  var VIBRATIONS = { inspire: 500, encore: 250, expire: [500, 250, 500] };
+  // Seuls les appareils tactiles qui savent vibrer (en pratique Android) voient l'interrupteur. iPhone et iPad ne le
+  // permettent pas, Firefox non plus, et un ordinateur n'a pas de moteur de vibration.
+  var PEUT_VIBRER = typeof navigator.vibrate === 'function' && !!window.matchMedia &&
+    window.matchMedia('(pointer: coarse)').matches && !/Firefox/i.test(navigator.userAgent);
+  function vibrer(motif) { if (PEUT_VIBRER) { try { navigator.vibrate(motif); } catch (e) {} } }
 
   /* ---------- Accueil ---------- */
-  var goBtn = document.getElementById('go'), statut = document.getElementById('statut');
+  var goBtn = document.getElementById('go'), statut = document.getElementById('statut'), vibBtn = document.getElementById('vib');
 
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
@@ -176,8 +216,13 @@
       });
     });
     document.getElementById('d-rythme').textContent = rythmeCourant().desc.toLowerCase();
-    document.getElementById('desc-style').textContent = styleCourant().instrument + ' · ' + styleCourant().desc;
+    var st = styleCourant();
+    document.getElementById('desc-style').textContent = st.instrument + ' · ' +
+      (st.muet ? (PEUT_VIBRER ? "Aucune musique : laisse-toi guider par l'image ou la vibration."
+                              : "Aucune musique : laisse-toi guider par l'image.") : st.desc);
     goBtn.textContent = 'Commencer (' + etat.duree + ' min)';
+    vibBtn.setAttribute('aria-pressed', etat.vibration ? 'true' : 'false');
+    document.getElementById('vib-etat').textContent = etat.vibration ? 'oui' : 'non';
   }
   function vignettes() {
     document.querySelectorAll('#opt-vue canvas').forEach(function (cv) {
@@ -185,7 +230,8 @@
       if (!w || !h) return;
       cv.width = Math.round(w * d); cv.height = Math.round(h * d);
       var c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
-      DESSINS[cv.dataset.vue](c, w, h, 4.5, RYTHME_VIGNETTE, 2);
+      // la vignette « Nuit » montre un croissant, plus reconnaissable qu'une lune presque pleine
+      DESSINS[cv.dataset.vue](c, w, h, cv.dataset.vue === 'nuit' ? 2.6 : 4.5, RYTHME_VIGNETTE, 2);
     });
   }
   function construireAccueil() {
@@ -199,7 +245,7 @@
       b.innerHTML = '<span class="t">' + o.titre + '</span>';
     });
     construireOptions(document.getElementById('opt-vue'), VUES, 'vue', function (b, o) {
-      b.innerHTML = '<canvas data-vue="' + o.id + '"></canvas><span class="t" style="font-size:16px">' + o.titre + '</span>';
+      b.innerHTML = '<canvas data-vue="' + o.id + '"></canvas><span class="t">' + o.titre + '</span>';
     });
     majSelection();
     vignettes();
@@ -233,6 +279,7 @@
     return recuperer(url, 0).then(decoder).then(function (b) { tampon = { url: url, buf: b }; return b; });
   }
   function nettoyer() {
+    vibrer(0);   // coupe une vibration en cours
     noeuds.forEach(function (s) { try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
     noeuds = [];
     if (master) { try { master.disconnect(); } catch (e) {} master = null; }
@@ -244,6 +291,7 @@
     var fondu = styleCourant().fondu !== false;
     master = ac.createGain(); master.gain.value = fondu ? 0 : 1; master.connect(ac.destination);
     T0 = ac.currentTime + 0.4 + PREPARATION;   // T0 = début de la première inspiration
+    if (!buf) return;   // « Silence » : rien à jouer, l'horloge audio sert seulement à l'image et à la vibration
     for (var i = 0; i < n; i++) {
       var seg = i === n - 1 ? 4 : (i === n - 2 ? 3 : i % 4);
       var s = ac.createBufferSource(); s.buffer = buf; s.connect(master);
@@ -269,9 +317,13 @@
   var phaseEl = document.getElementById('phase'), countEl = document.getElementById('count'), remainEl = document.getElementById('remain');
   var pauseBtn = document.getElementById('pause');
   var W = 0, H = 0, dpr = 1, actif = false, verrou = null;
+  var dernierRepere = -1;   // dernière phase signalée par une vibration (numéro qui ne fait qu'augmenter)
 
   function montrer(ecran) {
     accueil.hidden = ecran !== 'accueil'; seance.hidden = ecran !== 'seance'; fin.hidden = ecran !== 'fin';
+    // Avec l'image « Nuit », la séance et l'écran de fin restent sombres.
+    seance.classList.toggle('nuit', etat.vue === 'nuit'); fin.classList.toggle('nuit', etat.vue === 'nuit');
+    document.body.classList.toggle('nuit', etat.vue === 'nuit' && ecran !== 'accueil');
     if (ecran === 'accueil') requestAnimationFrame(vignettes);
   }
   function redimensionner() {
@@ -296,9 +348,17 @@
       countEl.textContent = Math.min(PREPARATION, Math.ceil(-brut));
     } else {
       var p = ((t % cyc) + cyc) % cyc;
-      if (p < r.insp) { phaseEl.textContent = 'Inspire'; countEl.textContent = Math.ceil(r.insp - p); }
-      else if (p < r.insp + i2) { phaseEl.textContent = 'Encore'; countEl.textContent = Math.ceil(r.insp + i2 - p); }
-      else { phaseEl.textContent = 'Expire'; countEl.textContent = Math.ceil(cyc - p); }
+      var phase = p < r.insp ? 0 : (p < r.insp + i2 ? 1 : 2);   // 0 inspire, 1 encore, 2 expire
+      var debut = [0, r.insp, r.insp + i2][phase];
+      phaseEl.textContent = ['Inspire', 'Encore', 'Expire'][phase];
+      countEl.textContent = Math.ceil([r.insp, r.insp + i2, cyc][phase] - p);
+      // Vibration au début de chaque phase, sur la même horloge que la musique et l'image.
+      // Rien en pause, ni si on découvre la phase en retard (écran revenu après une absence).
+      var repere = Math.floor(t / cyc) * 3 + phase;
+      if (repere > dernierRepere && ac.state === 'running') {
+        dernierRepere = repere;
+        if (etat.vibration && p - debut < 0.5) vibrer(VIBRATIONS[['inspire', 'encore', 'expire'][phase]]);
+      }
     }
     remainEl.textContent = mmss(D - t);
     requestAnimationFrame(image);
@@ -312,16 +372,19 @@
 
   function demarrer() {
     if (!AC) { statut.textContent = "Ce navigateur ne sait pas jouer la musique de l'app."; return; }
-    statut.textContent = 'Chargement de la musique…'; goBtn.disabled = true;
+    var muet = !!styleCourant().muet;
+    statut.textContent = muet ? '' : 'Chargement de la musique…'; goBtn.disabled = true;
     // La création et la reprise du contexte audio doivent se faire pendant le geste de l'utilisateur.
     if (!ac) ac = new AC();
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    // En silence, on ne prend pas la main sur le son du téléphone.
+    try { if (navigator.audioSession) navigator.audioSession.type = muet ? 'auto' : 'playback'; } catch (e) {}
     ac.resume();
     var r = rythmeCourant();
     var url = 'musique/' + etat.style + '_' + r.id + '_majeur.mp3';
-    charger(url).then(function (buf) {
+    (muet ? Promise.resolve(null) : charger(url)).then(function (buf) {
       nettoyer();
       D = etat.duree * 60;
+      dernierRepere = -1;
       planifier(buf, r);
       statut.textContent = '';
       montrer('seance'); actif = true; pauseBtn.textContent = 'Pause';
@@ -349,12 +412,18 @@
   document.getElementById('stop').addEventListener('click', arreter);
   pauseBtn.addEventListener('click', function () {
     if (!ac) return;
-    if (ac.state === 'running') { ac.suspend(); pauseBtn.textContent = 'Reprendre'; }
+    if (ac.state === 'running') { ac.suspend(); vibrer(0); pauseBtn.textContent = 'Reprendre'; }
     else { ac.resume(); pauseBtn.textContent = 'Pause'; garderEcranAllume(); }
   });
   document.getElementById('again').addEventListener('click', demarrer);
   document.getElementById('home').addEventListener('click', function () { montrer('accueil'); });
   window.addEventListener('resize', function () { if (!accueil.hidden) vignettes(); });
+
+  vibBtn.hidden = !PEUT_VIBRER;
+  vibBtn.addEventListener('click', function () {
+    etat.vibration = !etat.vibration; sauvegarder(); majSelection();
+    vibrer(etat.vibration ? VIBRATIONS.inspire : 0);   // un essai immédiat : on vérifie que le téléphone vibre
+  });
 
   construireAccueil();
 

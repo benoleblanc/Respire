@@ -8,9 +8,13 @@ Une application web (HTML, CSS, JavaScript, sans dépendance) à la racine du d�
 
 - `index.html`, `style.css`, `app.js`, `catalogue.js` : l'accueil, la séance plein écran et l'écran de fin.
 - **Rythme** : 6-6, 5-5 ou 4-6 (inspiration-expiration, en secondes), ou le **soupir cyclique** (voir plus bas).
-- **Musique** : trois pièces au choix (voir plus bas).
+- **Musique** : quatre pièces au choix (voir plus bas), ou **Silence** (aucun son : image et vibration seulement).
 - **Durée** : 3, 5 ou 10 minutes.
-- **Image** : colline, lac ou soleil, selon l'humeur du jour.
+- **Image** : colline, lac, soleil ou **nuit** (une lune grise sur fond noir ; texte, boutons et écran de fin assombris),
+  selon l'humeur du jour.
+- **Vibration** (désactivée au départ), sur les téléphones Android : 500 ms pour inspirer, deux fois 500 ms pour expirer, 250 ms
+  pour « encore ». Réglage : `VIBRATIONS` dans `app.js`. L'interrupteur est caché sur les appareils qui ne peuvent pas vibrer
+  (iPhone, iPad, Firefox, ordinateur). L'écran doit rester allumé.
 - Pause, arrêt, temps restant. L'écran reste allumé pendant la séance quand le navigateur le permet.
 - Les derniers choix de l'utilisateur sont mémorisés sur son appareil.
 

@@ -22,6 +22,9 @@ h2{font-size:13px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;
 .opts{display:grid;gap:8px}
 .cols-3{grid-template-columns:repeat(3,1fr)}
 .cols-2{grid-template-columns:repeat(2,1fr)}
+.cols-img{grid-template-columns:repeat(4,1fr)}
+#opt-style .opt{padding:8px 2px}
+#opt-style .t{font-size:16px}
 /* 4 choix dont le premier (« Soupir cyclique ») a un nom plus long : sa colonne est plus large */
 .cols-4{grid-template-columns:2.4fr 1fr 1fr 1fr}
 .cols-4.compact .opt{padding:8px 4px}
@@ -33,11 +36,17 @@ h2{font-size:13px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;
 .opt canvas{width:100%;aspect-ratio:1/1;border-radius:10px;display:block;margin-bottom:4px;background:#0e1b27}
 .opts.compact .opt{align-items:center;text-align:center;justify-content:center;padding:8px;min-height:44px}
 .opts.compact .t{font-size:18px}
-.opts.images .opt{padding:8px}
+.opts.images .opt{padding:6px;align-items:center}
+.opts.images .t{font-size:14px}
 .desc-style{margin:8px 0 0;min-height:2.8em;font-size:13px;line-height:1.4;color:var(--muted)}
 .go-zone{position:sticky;bottom:0;margin-top:auto;padding:14px 0 max(4px,env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 70%,rgba(11,22,32,0));display:flex;flex-direction:column;gap:8px}
 .statut{margin:0;min-height:1.2em;text-align:center;color:var(--muted);font-size:14px}
 #go:disabled{opacity:.6;cursor:default}
+/* Interrupteur « Vibration » à côté de « Commencer » : ne prend aucune hauteur en plus */
+.go-ligne{display:flex;gap:8px}
+#go{flex:1}
+#vib{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 12px;font-size:12.5px;line-height:1.3}
+#vib-etat{font-size:15px;font-weight:600}
 
 /* Lien « À propos » à droite du titre, sur la même ligne (ne prend pas de place en hauteur) */
 .titre-ligne{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
@@ -102,4 +111,16 @@ h2{font-size:13px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;
 .remain{font-size:16px;color:#dce8ee;font-variant-numeric:tabular-nums}
 .bar-btns{display:flex;gap:10px}
 .bar-btns button{background:rgba(19,35,48,.85);backdrop-filter:blur(4px)}
-@media (max-width:360px){.opts.images{grid-template-columns:repeat(3,1fr)}}
+/* Écrans peu hauts : on resserre l'accueil, puis on retire la phrase d'introduction, pour tout voir sans défiler */
+@media (max-height:760px){#accueil{gap:10px;padding-top:max(14px,env(safe-area-inset-top))}}
+@media (max-height:700px){#accueil{gap:8px}#accueil header .sub{display:none}}
+/* Image « Nuit » : séance et écran de fin très sombres */
+body.nuit{background:#000}
+.session.nuit{background:#000}
+.session.nuit .hud{text-shadow:none}
+.session.nuit .phase{color:#85858b}
+.session.nuit .count,.session.nuit .remain{color:#66666d}
+.session.nuit .bar{background:none}
+.session.nuit .bar-btns button,.end.nuit button{background:#000;border-color:#222226;color:#6e6e75;backdrop-filter:none}
+.end.nuit h1{color:#85858b}
+.end.nuit .sub{color:#66666d}
